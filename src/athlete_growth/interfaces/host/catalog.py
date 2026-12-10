@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-CAPABILITY_VERSION = "1.26"
+CAPABILITY_VERSION = "1.27"
 
 CAPABILITIES: tuple[dict[str, object], ...] = (
     {

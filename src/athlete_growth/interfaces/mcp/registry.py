@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from copy import deepcopy
 
+from athlete_growth.application.performance.aerobic_inputs import aerobic_context_schema
+
 _READ_TOOLS: dict[str, tuple[str, dict[str, object]]] = {
     "get_sync_status": (
         "Check device-source sync health, last run and pending analysis. "
@@ -346,7 +348,7 @@ TOOL_SPECS: dict[str, tuple[str, dict[str, object], tuple[str, ...], bool]] = {
         "and device-temperature context, comparable history and "
         "data quality. Missing advanced metrics are not calculated; "
         "triathlon has no combined pace.",
-        {"record_id": {"type": "string"}},
+        {"record_id": {"type": "string"}, "aerobic_context": aerobic_context_schema()},
         ("record_id",),
         True,
     ),

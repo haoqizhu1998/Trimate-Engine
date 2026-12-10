@@ -234,8 +234,10 @@ def activity_detail(data_home: str | Path, record_id: str) -> dict[str, object]:
     return _performance(data_home).get_activity_detail(record_id)
 
 
-def session_analysis(data_home: str | Path, record_id: str) -> dict[str, object]:
-    return _performance(data_home).analyze_session(record_id)
+def session_analysis(
+    data_home: str | Path, record_id: str, *, aerobic_context: object = None,
+) -> dict[str, object]:
+    return _performance(data_home).analyze_session(record_id, aerobic_context=aerobic_context)
 
 
 def activity_segment_page(

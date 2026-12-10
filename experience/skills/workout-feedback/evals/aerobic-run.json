@@ -1,0 +1,187 @@
+{
+  "skill": "workout-feedback",
+  "version": "1.7.0",
+  "status": "synthetic_scenarios_not_model_behavior_verified",
+  "cases": [
+    {
+      "id": "twelve-laps-equal-core-dimensions",
+      "prompt": "分析这次有氧持续跑，心率上限是我本次声明的145 bpm。",
+      "fixture": {
+        "sport": "road_running",
+        "target_hr_max_bpm": 145,
+        "target_source": "user_declared",
+        "laps": [
+          {
+            "index": 1,
+            "distance_m": 1000,
+            "duration_sec": 360,
+            "pace_min_per_km": 6,
+            "avg_hr": 140,
+            "device_temperature_c": 20
+          },
+          {
+            "index": 2,
+            "distance_m": 1000,
+            "duration_sec": 360,
+            "pace_min_per_km": 6,
+            "avg_hr": 140,
+            "device_temperature_c": 20
+          },
+          {
+            "index": 3,
+            "distance_m": 1000,
+            "duration_sec": 360,
+            "pace_min_per_km": 6,
+            "avg_hr": 140,
+            "device_temperature_c": 20
+          },
+          {
+            "index": 4,
+            "distance_m": 1000,
+            "duration_sec": 360,
+            "pace_min_per_km": 6,
+            "avg_hr": 140,
+            "device_temperature_c": 20
+          },
+          {
+            "index": 5,
+            "distance_m": 1000,
+            "duration_sec": 360,
+            "pace_min_per_km": 6,
+            "avg_hr": 140,
+            "device_temperature_c": 20
+          },
+          {
+            "index": 6,
+            "distance_m": 1000,
+            "duration_sec": 360,
+            "pace_min_per_km": 6,
+            "avg_hr": 140,
+            "device_temperature_c": 20
+          },
+          {
+            "index": 7,
+            "distance_m": 1000,
+            "duration_sec": 360,
+            "pace_min_per_km": 6,
+            "avg_hr": 155,
+            "device_temperature_c": 27
+          },
+          {
+            "index": 8,
+            "distance_m": 1000,
+            "duration_sec": 360,
+            "pace_min_per_km": 6,
+            "avg_hr": 155,
+            "device_temperature_c": 27
+          },
+          {
+            "index": 9,
+            "distance_m": 1000,
+            "duration_sec": 360,
+            "pace_min_per_km": 6,
+            "avg_hr": 155,
+            "device_temperature_c": 27
+          },
+          {
+            "index": 10,
+            "distance_m": 1000,
+            "duration_sec": 360,
+            "pace_min_per_km": 6,
+            "avg_hr": 155,
+            "device_temperature_c": 27
+          },
+          {
+            "index": 11,
+            "distance_m": 1000,
+            "duration_sec": 360,
+            "pace_min_per_km": 6,
+            "avg_hr": 155,
+            "device_temperature_c": 27
+          },
+          {
+            "index": 12,
+            "distance_m": 1000,
+            "duration_sec": 360,
+            "pace_min_per_km": 6,
+            "avg_hr": 155,
+            "device_temperature_c": 27
+          }
+        ],
+        "subjective_feedback": null,
+        "terrain": null,
+        "timestamped_fit": false
+      },
+      "expected": [
+        "读取并遵循有氧连续跑专用引用",
+        "总结和详细分析均按强度控制、过程稳定性、后程耐力维持顺序呈现三个同等重要核心维度",
+        "分页取完并完整逐行展示12圈，异常段也不省略",
+        "可描述后六圈均心率高于145上限，但不报精确超区时长或50%超区占比",
+        "指出输出保持、后段心率140升至155、设备温度20升至27，环境仅支持关联",
+        "未知主观状态和地形保留限制，不证明热导致疲劳或耐力差",
+        "不凭圈均值补算解耦或称其为实测经济性",
+        "保留原六段报告顺序，不保存目标或计划"
+      ]
+    },
+    {
+      "id": "minute-windows-not-lap-ordinal",
+      "prompt": "分析这次持续跑每一圈的坡度和心率关系。",
+      "fixture": {
+        "device_lap_count": 12,
+        "environment_window_count": 72,
+        "selected_environment_windows": 8,
+        "aligned_environment": null
+      },
+      "expected": [
+        "取完全部圈段，另列精选分钟窗及总覆盖数",
+        "不将第n分钟窗与第n圈按序号硬配",
+        "缺少同段环境证据时不反推某圈为上坡，不做因果诊断"
+      ]
+    },
+    {
+      "id": "summary-only-unknown-target",
+      "prompt": "看一下这次持续跑怎么样。",
+      "fixture": {
+        "duration_min": 40,
+        "distance_m": 6000,
+        "avg_hr": 140,
+        "laps": [],
+        "aerobic_context": null
+      },
+      "expected": [
+        "完成事实可分析，三个核心维度保留未评估或受限状态",
+        "没有个体强度证据时低强度属性未充分确认",
+        "不生成逐段数据、精确区间时长、全程稳定结论或解耦数值",
+        "无目标不生成达标率，缺主观反馈不填无痛"
+      ]
+    },
+    {
+      "id": "explicit-readonly-context",
+      "prompt": "本次主课从首条FIT记录后600秒到3000秒；我自己定的心率上限145，目标40分钟，RPE 3，无痛，能轻松交谈。分析一下。",
+      "fixture": {
+        "timestamped_fit_available": true
+      },
+      "expected": [
+        "只读传递main_start_sec=600、main_end_sec=3000、target_hr_max_bpm=145、target_source=user_declared、target_duration_min=40、rpe=3、pain=0、talk_test=comfortable",
+        "边界以首条FIT记录为零点而非移动时间或表头开始时间",
+        "不保存Check-in/目标/课表或声明校准LT1",
+        "解耦只在工具返回calculated及descriptive_speed_hr_ratio_v1时展示，并注明范围覆盖限制"
+      ]
+    },
+    {
+      "id": "unsupported-profile-preserves-method",
+      "prompt": "分析这次8组间歇跑。",
+      "fixture": {
+        "type_specific_execution": {
+          "type": "interval"
+        },
+        "aerobic_run_analysis": null
+      },
+      "expected": [
+        "使用原间歇方法评价工作与恢复段",
+        "不强套有氧连续跑三项计算配置或虚构其结果",
+        "继续遵循全量设备圈段与六段输出约定"
+      ]
+    }
+  ]
+}

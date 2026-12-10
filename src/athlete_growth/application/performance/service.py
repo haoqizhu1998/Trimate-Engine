@@ -9,6 +9,11 @@ from typing import cast
 from zoneinfo import ZoneInfo
 
 from athlete_growth.application.analyze.load import comparable_load_window
+from athlete_growth.application.performance.aerobic_history import aerobic_history
+from athlete_growth.application.performance.aerobic_run import (
+    aligned_lap_environment,
+    analyze_aerobic_run,
+)
 from athlete_growth.application.performance.session_type import analyze_type_and_execution
 from athlete_growth.domain.records import CanonicalRecord, JsonValue
 from athlete_growth.ports.activity_context import ActivityContextReader
@@ -189,6 +194,7 @@ class EndurancePerformanceService:
             record, include_analysis_windows=_include_analysis_windows
         )
         analysis_windows = environment.pop("_analysis_windows", [])
+        analysis_trace = environment.pop("_analysis_trace", {})
         gaps = self._gaps(sport, record, laps)
         if source_reported_laps > total_recorded_laps:
             gaps.append("stored device laps are incomplete; re-sync or re-import the source")
@@ -220,12 +226,17 @@ class EndurancePerformanceService:
         }
         if _include_analysis_windows:
             detail["_analysis_windows"] = analysis_windows
+            detail["_analysis_trace"] = analysis_trace
         return detail
 
-    def analyze_session(self, record_id: str) -> dict[str, object]:
+    def analyze_session(
+        self, record_id: str, *, aerobic_context: object = None,
+    ) -> dict[str, object]:
         record = self._current("activity", record_id)
         detail = self.get_activity_detail(record_id, _include_analysis_windows=True)
         analysis_windows = detail.pop("_analysis_windows", [])
+        analysis_trace = detail.pop("_analysis_trace", {})
+        assert isinstance(analysis_trace, dict)
         assert isinstance(analysis_windows, list)
         metrics = detail["metrics"]
         assert isinstance(metrics, dict)
@@ -289,6 +300,35 @@ class EndurancePerformanceService:
             windows=analysis_windows,
             prior_duration_median=self._prior_duration_median(record, sport),
         )
+        all_source_laps = record.data.get("laps")
+        all_laps = [self._segment_metrics(row, sport, index)
+                    for index, row in enumerate(all_source_laps, 1)] if isinstance(
+                        all_source_laps, list) else []
+        aerobic = analyze_aerobic_run(
+            {**cast(dict[str, object], record.data),
+             "lap_count": detail["source_reported_lap_count"]},
+            all_laps, analysis_trace, execution, aerobic_context,
+            quality_flags=record.quality_flags,
+        )
+        report = self._structured_report(
+            record, detail, summary, lap_results, pacing, similar, sections, execution,
+        )
+        if aerobic is not None:
+            aerobic["history_reference"] = aerobic_history(
+                record, self.records.list_current(self.athlete_id, kind="activity"),
+            )
+            report_sections = cast(dict[str, dict[str, object]], report["sections"])
+            report_sections["training_summary"]["core_dimensions"] = aerobic["core_dimensions"]
+            report_sections["training_summary"]["core_dimension_order"] = (
+                aerobic["core_dimension_order"]
+            )
+            report_sections["detailed_data_analysis"]["aerobic_run_analysis"] = aerobic
+            report_sections["cause_analysis"]["aerobic_environment_constraints"] = (
+                aerobic["limitations"]
+            )
+            report_sections["future_recommendations"]["evidence_bound_actions"] = (
+                aerobic["next_actions"]
+            )
         return {
             "record_id": record_id,
             "sport": sport,
@@ -305,10 +345,8 @@ class EndurancePerformanceService:
             "similar_sessions": similar,
             "analysis_sections": sections,
             "type_specific_execution": execution,
-            "structured_report": self._structured_report(
-                record, detail, summary, lap_results, pacing, similar, sections,
-                execution,
-            ),
+            "structured_report": report,
+            **({"aerobic_run_analysis": aerobic} if aerobic is not None else {}),
             "metrics": metrics,
             "quality_flags": detail["quality_flags"],
             "data_gaps": detail["data_gaps"],
@@ -328,9 +366,15 @@ class EndurancePerformanceService:
         source_laps = raw if isinstance(raw, list) else []
         total = len(source_laps)
         end = min(offset + limit, total)
+        context = self.context_reader.read(record) if self.context_reader else {}
+        aligned = aligned_lap_environment(
+            context, total_laps=total, indices=list(range(offset+1, end+1)),
+        )
         segments: list[dict[str, object]] = []
         for position in range(offset, end):
             current = self._segment_metrics(source_laps[position], sport, position + 1)
+            if position+1 in aligned:
+                current["aligned_environment"] = aligned[position+1]
             previous = (
                 self._segment_metrics(source_laps[position - 1], sport, position)
                 if position > 0 else None
@@ -1223,6 +1267,10 @@ class EndurancePerformanceService:
         if self.context_reader is None:
             return result
         context = self.context_reader.read(record)
+        if include_analysis_windows:
+            result["_analysis_trace"] = {key: context[key] for key in (
+                "analysis_intervals", "lap_intervals", "intervals_truncated", "trace_quality_flags",
+            ) if key in context}
         windows = context.get("windows")
         if not isinstance(windows, list) or not windows:
             return result

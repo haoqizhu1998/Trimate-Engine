@@ -28,3 +28,10 @@
 跑姿视频的本机入口是 `athlete-growth running-form-stage <视频路径>`；模型与依赖状态由 `athlete-growth running-form-runtime` 检查。模型存于私有数据目录，不进入产品仓库。用户本机需运行 `athlete-growth running-form-setup` 在私有目录创建 Python 3.12 专用环境，并运行 `athlete-growth running-form-install-model` 下载 Google 官方 Pose Landmarker Full 模型；也可用 `--from-file` 安装兼容的 `.task` 模型。模型未就绪时不能声称跑姿已分析。
 
 所有 Skill 的写入指令都受当前产品 Agent 的用户确认与工具边界约束：先展示具体记录或草案，仅在用户明确同意且存在对应产品工具时写入。Skill 中的数值阈值和状态标签不能覆盖当前确定性安全结果；没有可比数据时不推断成绩、伤病风险或“可以加量”。
+
+
+## 有氧持续跑分析扩展
+
+`analyze_session` 的 `aerobic_run_analysis` 是三项同等核心评价：强度控制、过程稳定性、后程耐力维持。可选 `aerobic_context` 仅接收本次明确输入或已确认来源的目标与主观反馈，不保存状态或推断 LT1。完整规则见 `docs/aerobic-continuous-run-analysis.md`。
+
+私有 FIT 逐点记录在分析层内处理；对话只得到范围、覆盖、汇总和有可靠对应的圈段环境，不返回坐标、原始系列或私有路径。解耦为有条件的描述性比值，与实验室经济性和统一合格线不同。

@@ -2,9 +2,9 @@
   "schema_version": 1,
   "agent": {
     "id": "athlete-training-partner",
-    "version": "1.19.0",
+    "version": "1.20.0",
     "source": "agent.md",
-    "minimum_capability_version": "1.26"
+    "minimum_capability_version": "1.27"
   },
   "skills": [
     {
@@ -148,7 +148,7 @@
     },
     {
       "id": "workout-feedback",
-      "version": "1.6.0",
+      "version": "1.7.0",
       "source": "skills/workout-feedback/SKILL.md",
       "required_tools": [
         "get_sync_status",

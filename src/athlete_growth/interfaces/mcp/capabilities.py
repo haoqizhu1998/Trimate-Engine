@@ -54,7 +54,8 @@ def call_tool(name: str, arguments: Mapping[str, object], data_home: Path) -> di
     if name == "get_activity_detail":
         return host.activity_detail(data_home, _str(arguments, "record_id"))
     if name == "analyze_session":
-        return host.session_analysis(data_home, _str(arguments, "record_id"))
+        return host.session_analysis(data_home, _str(arguments, "record_id"),
+                                     aerobic_context=arguments.get("aerobic_context"))
     if name == "get_activity_segment_page":
         return host.activity_segment_page(
             data_home,
