@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import unittest
 from contextlib import redirect_stdout
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from athlete_growth.adapters.storage import ProfileRegistry, SQLiteRecordStore, VaultLayout
 from athlete_growth.domain.records import CanonicalRecord
@@ -53,7 +54,8 @@ class CapabilityMCPTests(unittest.TestCase):
             )
             self.assertEqual(
                 {item["id"] for item in devices["sources"]},
-                {"garmin-cn", "garmin-global", "coros"},
+                {"garmin-cn", "garmin-global", "coros", "suunto",
+                 "apple-health", "zepp", "huawei-health"},
             )
             self.assertEqual(
                 next(item for item in devices["sources"] if item["id"] == "coros")[
@@ -76,6 +78,62 @@ class CapabilityMCPTests(unittest.TestCase):
             self.assertEqual(
                 self._call(home, "list_training_plans")["structuredContent"]["plans"], []
             )
+
+    def test_planned_fueling_uses_latest_approved_brick_and_recent_weight(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "vault"
+            self._init(home)
+            athlete_id = ProfileRegistry(home / "config.toml").default_profile_id()
+            assert athlete_id is not None
+            store = SQLiteRecordStore(VaultLayout(home, athlete_id).database_file)
+            now = datetime.now(UTC)
+            store.save(CanonicalRecord.create(
+                athlete_id=athlete_id, kind="body-weight",
+                occurred_at=now - timedelta(days=91), data={"weight_kg": 68},
+            ))
+            sessions = [
+                {"session_id": "bike", "session_date": "2026-12-01", "sport": "cycling",
+                 "session_type": "brick", "intensity": "moderate", "duration_min": 100,
+                 "session_order": 1, "brick_id": "brick-1"},
+                {"session_id": "run", "session_date": "2026-12-01", "sport": "running",
+                 "session_type": "brick", "intensity": "easy", "duration_min": 25,
+                 "session_order": 2, "brick_id": "brick-1"},
+                {"session_id": "swim", "session_date": "2026-12-01", "sport": "swimming",
+                 "session_type": "aerobic", "intensity": "easy", "duration_min": 45,
+                 "session_order": 3},
+            ]
+            store.save(CanonicalRecord.create(
+                athlete_id=athlete_id, kind="training-plan", occurred_at=now,
+                data={"plan_id": "plan-one", "goal_id": "goal-one", "version": 1,
+                      "status": "approved", "sessions": sessions},
+            ))
+            no_weight = self._call(home, "preview_planned_fueling", {
+                "plan_id": "plan-one", "session_id": "run",
+            })["structuredContent"]
+            self.assertIsNone(no_weight["fueling_preview"])
+            self.assertEqual(no_weight["carbohydrate_practice_range_g_per_hour"], (30, 60))
+            store.save(CanonicalRecord.create(
+                athlete_id=athlete_id, kind="body-weight", occurred_at=now,
+                data={"weight_kg": 70},
+            ))
+            preview = self._call(home, "preview_planned_fueling", {
+                "plan_id": "plan-one", "session_id": "run",
+            })["structuredContent"]
+            self.assertEqual(preview["total_planned_duration_min"], 125)
+            self.assertEqual([item["sport"] for item in preview["segments"]],
+                             ["cycling", "running"])
+            self.assertEqual(preview["weight_source"], "recent body-weight record")
+            self.assertIsNone(preview["fueling_preview"]["plan"]["fluid_ml_per_hour"])
+            self.assertFalse(preview["saved"])
+            store.save(CanonicalRecord.create(
+                athlete_id=athlete_id, kind="training-plan", occurred_at=now,
+                data={"plan_id": "plan-two", "goal_id": "goal-one", "version": 2,
+                      "status": "approved", "sessions": sessions},
+            ))
+            stale = self._call(home, "preview_planned_fueling", {
+                "plan_id": "plan-one", "session_id": "run",
+            })
+            self.assertTrue(stale["isError"])
 
     def test_check_in_requires_exact_preview_and_is_idempotent(self) -> None:
         with TemporaryDirectory() as temporary:
@@ -115,6 +173,45 @@ class CapabilityMCPTests(unittest.TestCase):
             self.assertEqual(len(history["check_ins"]), 1)
             self.assertEqual(history["check_ins"][0]["responses"]["fatigue"], 3)
 
+    def test_activity_list_filters_by_athlete_local_day(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "vault"
+            self._init(home)
+            athlete_id = ProfileRegistry(home / "config.toml").default_profile_id()
+            assert athlete_id is not None
+            store = SQLiteRecordStore(VaultLayout(home, athlete_id).database_file)
+            local_26 = CanonicalRecord.create(
+                athlete_id=athlete_id, kind="activity",
+                occurred_at=datetime(2026, 10, 25, 16, 30, tzinfo=UTC),
+                data={"sport": "running", "duration_min": 40, "distance_m": 8000},
+            )
+            local_27 = CanonicalRecord.create(
+                athlete_id=athlete_id, kind="activity",
+                occurred_at=datetime(2026, 10, 26, 16, 30, tzinfo=UTC),
+                data={"sport": "cycling", "duration_min": 50, "distance_m": 20000},
+            )
+            store.save(local_26)
+            store.save(local_27)
+            result = self._call(home, "list_activities", {"date": "2026-10-26"})[
+                "structuredContent"
+            ]
+            self.assertEqual(result["calendar_date"], "2026-10-26")
+            self.assertEqual(result["timezone"], "Asia/Shanghai")
+            self.assertEqual(result["total_count"], 1)
+            self.assertEqual(result["activities"][0]["record_id"], local_26.record_id)
+            self.assertNotIn(local_27.record_id, str(result))
+            yesterday = self._call(home, "list_activities", {"day": "yesterday"})[
+                "structuredContent"
+            ]
+            expected_day = (
+                datetime.now(UTC).astimezone(ZoneInfo("Asia/Shanghai")).date()
+                - timedelta(days=1)
+            )
+            self.assertEqual(yesterday["calendar_date"], expected_day.isoformat())
+            self.assertTrue(self._call(
+                home, "list_activities", {"date": "2026-10-26", "day": "yesterday"}
+            )["isError"])
+
     def test_activity_analysis_reads_current_private_record(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "vault"
@@ -140,6 +237,12 @@ class CapabilityMCPTests(unittest.TestCase):
             ]
             self.assertEqual(analysis["summary"], {"pace_min_per_km": 5.0})
             self.assertNotIn("secret_route", str(analysis))
+            segment_page = self._call(home, "get_activity_segment_page", {
+                "record_id": record.record_id, "offset": 0, "limit": 1,
+            })["structuredContent"]
+            self.assertEqual(segment_page["total_segments"], 1)
+            self.assertEqual(segment_page["segments"][0]["index"], 1)
+            self.assertNotIn("secret_route", str(segment_page))
             baseline = self._call(home, "get_sport_baseline", {"sport": "running"})[
                 "structuredContent"
             ]
@@ -150,6 +253,12 @@ class CapabilityMCPTests(unittest.TestCase):
             self.assertEqual(load["sports"][0]["sessions_7d"], 1)
             self.assertIsNone(load["sports"][0]["load_7d"])
             self.assertNotIn("secret_route", str(load))
+            progress = self._call(
+                home, "get_sport_progress_context", {"sport": "running"}
+            )["structuredContent"]
+            self.assertEqual(len(progress["sports"][0]["weeks"]), 6)
+            self.assertEqual(progress["sports"][0]["fitness_trend"], "not_determined")
+            self.assertNotIn("secret_route", str(progress))
             missing = self._call(home, "get_activity_detail", {"record_id": "missing"})
             self.assertTrue(missing["isError"])
             self.assertEqual(
@@ -199,6 +308,17 @@ class CapabilityMCPTests(unittest.TestCase):
                 },
             )["structuredContent"]
             self.assertTrue(recovery["requires_professional_review"])
+            stable_recovery = self._call(
+                home,
+                "assess_return_to_training",
+                {
+                    "body_area": "calf", "started_on": "2026-10-20", "pain": 1,
+                    "swelling": False, "normal_daily_function": True, "stable_days": 10,
+                    "worsened_during_or_after": False, "pain_next_day": 1,
+                },
+            )["structuredContent"]
+            self.assertEqual(stable_recovery["stage"], 2)
+            self.assertIsNone(stable_recovery["allowed_load_pct"])
             fueling = self._call(
                 home,
                 "preview_fueling_plan",
@@ -253,11 +373,20 @@ class CapabilityMCPTests(unittest.TestCase):
                     "segments": [
                         {"sport": "cycling", "distance_km": 40, "target_duration_min": 80}
                     ],
+                    "course_context": {"wind_kph": 15},
+                    "fueling": {
+                        "declared_tested_carbs_g_per_hour": 70,
+                        "carbs_per_serving_g": 30,
+                        "available_servings": 3,
+                        "opportunity_times_min": [20, 40, 60],
+                    },
                 },
             )["structuredContent"]
             self.assertEqual(segments["segments"][0]["derived_target"], {
                 "speed_km_per_hour": 30.0
             })
+            self.assertEqual(segments["fueling_review"]["accessible_servings"], 3)
+            self.assertFalse(segments["fueling_review"]["meets_declared_target"])
             insight = self._call(
                 home,
                 "analyze_response_samples",

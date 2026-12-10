@@ -21,10 +21,10 @@
 - `generic/agent.md` 和 `generic/skills/`：通用 LLM 指令源。宿主适配器须把 Agent 装入每轮产品对话的常驻指令，并按需提供场景方法；这不是已安装的 WorkBuddy/Coze 连接器。
 - `bundle.json`：Agent、Skill 和能力目录版本，供宿主包声明兼容性。
 
-产品 wheel 配置会把 `experience/` 一并打包；已安装版本的导出命令从包内资源读取同一份定义。源码仓运行时从仓库的 `experience/` 读取，便于开发和评测。`scripts/build_consumer_release.py` 只把通用 Agent/Skill 定义与本机引擎放入唯一的 Trimate 发布 ZIP；WorkBuddy 适配器仍留在源码中，不随通用发布包安装。跨对话常驻需要宿主提供持久指令或插件入口。
+产品 wheel 配置会把 `experience/` 一并打包；已安装版本的导出命令从包内资源读取同一份定义。源码仓运行时从仓库的 `experience/` 读取，便于开发和评测。`scripts/build_consumer_release.py` 只把通用 Agent/Skill 定义与本机引擎放入唯一的 Trimate 发布 ZIP；安装器会调用 `host-configure` 生成独立用户工作区。Harness 使用 `AGENTS.md` 和 `.dsh/skills/`；WorkBuddy 使用 `CODEBUDDY.md`、`.codebuddy/agents/trimate.md` 和 `.workbuddy/skills/`。用户须在宿主打开并信任该项目，真实指令加载仍需客户端验收。
 
 复制宿主包不会自动建立 MCP 连接、身份授权或后台同步。使用个人数据前必须先配置宿主可调用的产品工具；写入仍需展示预览并取得用户明确确认。当前项目 Codex 的本地 MCP 连接方式见 [GPT 对话接入](chatgpt-mcp.md)。架构修订见 [ADR 0012](adr/0012-always-on-training-partner-entry.md)。
 
 ## 更新与验收
 
-所有 Skill 的方法变更均在本仓库完成，并更新 `experience/manifest.json` 中对应版本；工具适配同时更新 `host-contract.md` 与产品工具。改变共同路由时更新 Agent 版本。`tests/unit/test_agent_bundle.py` 检查参考资料、产物完整性和工具契约。跨模型真实对话的行为评测、WorkBuddy 客户端本地导入验收和 Coze 安装适配仍在路线图中。
+所有 Skill 的方法变更均在本仓库完成，并更新 `experience/manifest.json` 中对应版本；工具适配同时更新 `host-contract.md` 与产品工具。改变共同路由时更新 Agent 版本。`tests/unit/test_agent_bundle.py` 检查参考资料、产物完整性和工具契约。`tests/unit/test_host_install.py` 检查双宿主安装、升级和配置保护；`scripts/smoke_host_install.py` 验证实际发布包安装及 MCP 握手。两个客户端、跨模型对话和 Windows 实机仍需验收；Coze 安装适配尚未实现。

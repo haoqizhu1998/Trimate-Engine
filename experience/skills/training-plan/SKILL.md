@@ -2,7 +2,7 @@
 name: training-plan
 description: Use when 用户明确要求预览或调整耐力训练计划，或已有执行中计划且用户询问下一周安排。当前可确认七天课程，较远周次仅作方向预测。
 metadata:
-  version: "1.17.0"
+  version: "1.18.0"
   categories:
     - running
     - cycling
@@ -74,6 +74,8 @@ metadata:
 读取 `references/load-and-zones.md`，调用 `get_training_load_context` 和 `get_sport_calibration` 核对各项目近期训练、有效测试参考、来源及缺口。不同项目和不同负荷算法分开解释；设备分数与计划分钟数不互换。只有确认且未过期的项目专项测试参考可用于宽区间提示，数据不足时退回 RPE 和谈话测试。结合目标期限、近期训练基础、时间约束及安全结果，说明可行性和主要不确定项，不给精确成功概率。
 
 调用计划预览后，解释 `planning_context.observed_week_minutes`、`baseline_mode` 和 `weekly_volume_budget_minutes` 与实际排入分钟数的区别。若本周预算高于上周，说明是连续训练后的条件性推进还是较轻周后的回归，并核对可用时段、症状与主观恢复；不把预算讲成必须完成的任务。
+
+已有计划进入复核时调用 `review_plan`，查看 `training_execution` 的各课型、执行趋势、证据限制及 `plan_execution` 的确认覆盖。新版单次训练分析可解释工作段质量和后程变化；它不证明疲劳原因，也不自动完成计划课。结合用户已确认的 RPE、疼痛、改课原因和近期负荷解释为何维持或调整。`preview_plan_update.replanning_context.training_execution` 应展示支持下一版草案的具体活动证据；没有足够证据时保持原有安全与训练量约束，不凭一次输出下降自动降量或补课。
 
 ### 5. 生成可执行范围
 

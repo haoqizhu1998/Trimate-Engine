@@ -20,7 +20,7 @@
 |---|---|---|
 | `athlete-onboarding` | 新用户、连接、数据可用性 | 宿主和本机安装状态仍要逐一验收 |
 | `athlete-daily-review` | 解释当日与近期报告 | 只回答“发生了什么”，不代替行动确认 |
-| `endurance-athlete-assessment`、`body-assessment` | 基础画像与当前状态评估 | 能力快照写入和完整六周趋势尚缺工具 |
+| `endurance-athlete-assessment`、`body-assessment` | 基础画像与当前状态评估 | 已有六个七天窗口的逐项训练暴露；能力变化仍需可比测试，评估摘要尚无保存工具 |
 | `workout-feedback`、`training-load` | 单次训练反馈与负荷解释 | 计划执行、RPE 和疼痛需用户核对、预览与确认后写入 |
 | `injury-risk` | 疼痛与伤病风险信号 | 产品确定性安全结果优先 |
 | `athlete-goal-plan` | 目标草案与确认；基础七天工具入口 | 长期周期化方法由 `training-plan` 承载，当前执行工具尚未覆盖 |

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 from xml.etree import ElementTree
 
+from athlete_growth.adapters.files.apple_health import read_apple_health
 from athlete_growth.domain.records import JsonValue
 from athlete_growth.ports.data_source import RawSourceRecord, SyncBatch
 
@@ -16,8 +18,14 @@ from athlete_growth.ports.data_source import RawSourceRecord, SyncBatch
 class FileDataSource:
     """Read user-controlled offline exports into raw source records."""
 
-    def read(self, path: Path) -> SyncBatch:
+    def read(self, path: Path, *, source: str = "file") -> SyncBatch:
+        if source not in {"file", "suunto", "apple-health", "zepp", "huawei-health"}:
+            raise ValueError(f"unsupported file source: {source}")
         suffix = path.suffix.lower()
+        if suffix == ".zip" or source == "apple-health":
+            if source not in {"file", "apple-health"}:
+                raise ValueError("Apple Health exports require the apple-health source")
+            return read_apple_health(path)
         if suffix == ".csv":
             records = self._read_csv(path)
         elif suffix == ".tcx":
@@ -28,6 +36,17 @@ class FileDataSource:
             records = self._read_fit(path)
         else:
             raise ValueError(f"unsupported import format: {suffix}")
+        if source != "file":
+            fit_id = self._file_digest(path) if suffix == ".fit" else None
+            records = [
+                RawSourceRecord(
+                    source=source, kind=record.kind,
+                    source_id=fit_id or record.source_id,
+                    occurred_at=record.occurred_at, payload=record.payload,
+                    canonical_payload=record.canonical_payload, artifacts=record.artifacts,
+                )
+                for record in records
+            ]
         return SyncBatch(tuple(records), next_cursor=path.name)
 
     def _read_csv(self, path: Path) -> list[RawSourceRecord]:
@@ -79,7 +98,7 @@ class FileDataSource:
                             "{*}AverageHeartRateBpm/{*}Value"
                         )) else None,
                     }
-                    for lap in laps[:200]
+                    for lap in laps
                 ],
             }
             if heart_rates:
@@ -131,19 +150,17 @@ class FileDataSource:
                 fields = {field.name: field.value for field in frame.fields}
                 if frame.name == "session" and not session:
                     session = fields
-                    break
                 elif frame.name == "lap":
                     lap_count += 1
-                    if len(laps) < 200:
-                        laps.append(
-                            {
-                                "duration_min": float(str(fields.get("total_timer_time") or 0))
-                                / 60,
-                                "distance_m": float(str(fields.get("total_distance") or 0)),
-                                "avg_hr": fields.get("avg_heart_rate"),
-                                "avg_power_w": fields.get("avg_power"),
-                            }
-                        )
+                    laps.append(
+                        {
+                            "duration_min": float(str(fields.get("total_timer_time") or 0))
+                            / 60,
+                            "distance_m": float(str(fields.get("total_distance") or 0)),
+                            "avg_hr": fields.get("avg_heart_rate"),
+                            "avg_power_w": fields.get("avg_power"),
+                        }
+                    )
         start = session.get("start_time") or session.get("timestamp")
         if not isinstance(start, datetime):
             start = datetime.fromtimestamp(path.stat().st_mtime, UTC)
@@ -183,6 +200,14 @@ class FileDataSource:
                 payload=payload,
             )
         ]
+
+    @staticmethod
+    def _file_digest(path: Path) -> str:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
 
     @staticmethod
     def _parse_datetime(value: str) -> datetime:

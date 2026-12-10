@@ -19,6 +19,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from athlete_growth.adapters.storage import ProfileRegistry
+from athlete_growth.adapters.stored_fit_context import StoredFitContextReader
 from athlete_growth.application.check_in import CheckInService
 from athlete_growth.application.data_quality import inspect_records
 from athlete_growth.application.learn import PersonalResponseLearner
@@ -26,6 +27,7 @@ from athlete_growth.application.nutrition import NutritionPlanner
 from athlete_growth.application.nutrition.logistics import (
     preview_fueling_logistics as fueling_logistics_preview,
 )
+from athlete_growth.application.nutrition.service import carbohydrate_practice_range
 from athlete_growth.application.performance import EndurancePerformanceService
 from athlete_growth.application.race import RaceStrategyService
 from athlete_growth.application.race.segments import preview_race_segments as race_segment_preview
@@ -68,6 +70,7 @@ def onboarding_status(data_home: str | Path) -> dict[str, object]:
             "profile_ready": False,
             "sync_configured": False,
             "first_sync_completed": False,
+            "data_available": False,
             "next_step": "Initialize a private athlete profile through the local onboarding flow.",
         }
     status = automation_status(home)
@@ -79,14 +82,20 @@ def onboarding_status(data_home: str | Path) -> dict[str, object]:
         and item["last_run"].get("status") == "completed"
         for item in policies
     )
+    runtime = HostRuntime.load(home)
+    data_available = bool(runtime.records.list_current(runtime.athlete_id))
     return {
         "profile_ready": True,
         "sync_configured": bool(policies),
         "first_sync_completed": first_sync,
+        "data_available": data_available,
         "next_step": (
             "You can ask for a daily or weekly report, or describe a training goal."
-            if first_sync
-            else "Complete Garmin China login and first sync locally, or import a supported file."
+            if first_sync or data_available
+            else (
+                "Connect your own Garmin, COROS, Suunto, Zepp, Huawei or Apple Health "
+                "source locally, then ask Trimate to query and save the available data."
+            )
         ),
     }
 
@@ -126,7 +135,8 @@ def weekly_report(data_home: str | Path, end_on: date | None = None) -> dict[str
     return _json_safe(
         asdict(
             ReportService(
-                runtime.athlete_id, runtime.records, timezone_name=profile.timezone_name
+                runtime.athlete_id, runtime.records, timezone_name=profile.timezone_name,
+                context_reader=StoredFitContextReader(runtime.layout.raw),
             ).weekly(end_on or datetime.now(UTC).astimezone(ZoneInfo(profile.timezone_name)).date())
         )
     )
@@ -161,11 +171,34 @@ def goals(data_home: str | Path) -> dict[str, object]:
     )
 
 
-def activities(data_home: str | Path, *, limit: int = 10) -> dict[str, object]:
+def activities(
+    data_home: str | Path,
+    *,
+    limit: int = 10,
+    on: date | None = None,
+    day: str | None = None,
+) -> dict[str, object]:
     if not 1 <= limit <= _RECORD_LIMIT:
         raise ValueError("limit must be between 1 and 50")
+    if on is not None and day is not None:
+        raise ValueError("choose either date or relative day")
+    if day is not None and day not in {"today", "yesterday"}:
+        raise ValueError("relative day must be today or yesterday")
     runtime = HostRuntime.load(data_home)
+    profile = runtime.profiles.get_by_id(runtime.athlete_id)
+    if profile is None:
+        raise RuntimeError("default profile record is missing")
+    timezone = ZoneInfo(profile.timezone_name)
+    selected_date = on
+    if day is not None:
+        today = datetime.now(UTC).astimezone(timezone).date()
+        selected_date = today if day == "today" else today - timedelta(days=1)
     records = runtime.records.list_current(runtime.athlete_id, kind="activity")
+    if selected_date is not None:
+        records = [
+            record for record in records
+            if record.occurred_at.astimezone(timezone).date() == selected_date
+        ]
     recent = sorted(records, key=lambda record: record.occurred_at, reverse=True)[:limit]
     return {
         "activities": [
@@ -179,6 +212,8 @@ def activities(data_home: str | Path, *, limit: int = 10) -> dict[str, object]:
             for item in recent
         ],
         "total_count": len(records),
+        "calendar_date": selected_date.isoformat() if selected_date is not None else None,
+        "timezone": profile.timezone_name,
     }
 
 
@@ -191,6 +226,7 @@ def _performance(data_home: str | Path) -> EndurancePerformanceService:
         runtime.athlete_id,
         runtime.records,
         timezone_name=profile.timezone_name,
+        context_reader=StoredFitContextReader(runtime.layout.raw),
     )
 
 
@@ -200,6 +236,14 @@ def activity_detail(data_home: str | Path, record_id: str) -> dict[str, object]:
 
 def session_analysis(data_home: str | Path, record_id: str) -> dict[str, object]:
     return _performance(data_home).analyze_session(record_id)
+
+
+def activity_segment_page(
+    data_home: str | Path, record_id: str, *, offset: int = 0, limit: int = 50
+) -> dict[str, object]:
+    return _performance(data_home).get_activity_segment_page(
+        record_id, offset=offset, limit=limit
+    )
 
 
 def sport_baseline(
@@ -212,6 +256,12 @@ def training_load_context(
     data_home: str | Path, *, sport: str | None = None, end_date: date | None = None
 ) -> dict[str, object]:
     return _performance(data_home).get_training_load_context(sport=sport, end_date=end_date)
+
+
+def sport_progress_context(
+    data_home: str | Path, *, sport: str | None = None, end_date: date | None = None
+) -> dict[str, object]:
+    return _performance(data_home).get_sport_progress_context(sport=sport, end_date=end_date)
 
 
 def _bounded_check_in_responses(data: Mapping[str, object]) -> dict[str, int | float | bool]:
@@ -268,10 +318,17 @@ def plan_actual_comparison(
 
 
 def preview_race_segments(
-    *, event_name: str, event_date: date, sport: str, segments: list[dict[str, object]]
+    *,
+    event_name: str,
+    event_date: date,
+    sport: str,
+    segments: list[dict[str, object]],
+    course_context: dict[str, object] | None = None,
+    fueling: dict[str, object] | None = None,
 ) -> dict[str, object]:
     return race_segment_preview(
-        event_name=event_name, event_date=event_date, sport=sport, segments=segments
+        event_name=event_name, event_date=event_date, sport=sport, segments=segments,
+        course_context=course_context, fueling=fueling,
     )
 
 
@@ -444,6 +501,8 @@ def assess_return_to_training(
     swelling: bool,
     normal_daily_function: bool,
     stable_days: int,
+    worsened_during_or_after: bool | None = None,
+    pain_next_day: int | None = None,
 ) -> dict[str, object]:
     if not body_area.strip() or len(body_area) > 100 or stable_days < 0:
         raise ValueError("body area and stable days are invalid")
@@ -455,6 +514,8 @@ def assess_return_to_training(
             swelling=swelling,
             normal_daily_function=normal_daily_function,
             stable_days=stable_days,
+            worsened_during_or_after=worsened_during_or_after,
+            pain_next_day=pain_next_day,
         )
     )
 
@@ -467,6 +528,8 @@ def preview_fueling_plan(
     is_race: bool,
     temperature_c: float | None = None,
     sweat_rate_ml_per_hour: int | None = None,
+    rehearsed_fluid_ml_per_hour: int | None = None,
+    rehearsed_sodium_mg_per_hour: int | None = None,
     preferences: tuple[str, ...] = (),
     allergies: tuple[str, ...] = (),
 ) -> dict[str, object]:
@@ -480,16 +543,177 @@ def preview_fueling_plan(
         raise ValueError("temperature is invalid")
     if sweat_rate_ml_per_hour is not None and not 1 <= sweat_rate_ml_per_hour <= 5000:
         raise ValueError("sweat rate is invalid")
+    if rehearsed_fluid_ml_per_hour is not None and (
+        type(rehearsed_fluid_ml_per_hour) is not int
+        or not 1 <= rehearsed_fluid_ml_per_hour <= 3000
+    ):
+        raise ValueError("rehearsed fluid intake is invalid")
+    if rehearsed_sodium_mg_per_hour is not None and (
+        type(rehearsed_sodium_mg_per_hour) is not int
+        or not 0 <= rehearsed_sodium_mg_per_hour <= 5000
+    ):
+        raise ValueError("rehearsed sodium intake is invalid")
     if len(preferences) > 20 or len(allergies) > 20:
         raise ValueError("too many dietary entries")
-    profile = NutritionProfile(weight_kg, preferences, allergies, sweat_rate_ml_per_hour)
+    profile = NutritionProfile(
+        weight_kg, preferences, allergies, sweat_rate_ml_per_hour,
+        rehearsed_fluid_ml_per_hour, rehearsed_sodium_mg_per_hour,
+    )
     context = FuelingContext(duration_min, intensity, is_race, temperature_c)
     return {
         "plan": asdict(NutritionPlanner().plan(profile, context)),
+        "carbohydrate_range_source": "general duration reference; individual tolerance unverified",
+        "fluid_source": "user-declared rehearsed intake"
+        if rehearsed_fluid_ml_per_hour is not None else "unknown",
+        "sodium_source": "user-declared rehearsed intake"
+        if rehearsed_sodium_mg_per_hour is not None else "unknown",
+        "reported_sweat_rate_ml_per_hour": sweat_rate_ml_per_hour,
         "allergies_reported": list(allergies),
         "caution": "Avoid reported allergens; this plan does not verify product ingredients."
         if allergies
         else None,
+        "saved": False,
+    }
+
+
+def preview_planned_fueling(
+    data_home: str | Path,
+    *,
+    plan_id: str,
+    session_id: str,
+    weight_kg: float | None = None,
+    temperature_c: float | None = None,
+    rehearsed_fluid_ml_per_hour: int | None = None,
+    rehearsed_sodium_mg_per_hour: int | None = None,
+) -> dict[str, object]:
+    """Bind a read-only fueling reference to the latest approved plan session."""
+    if not plan_id or not session_id:
+        raise ValueError("plan and session IDs are required")
+    if weight_kg is not None and (
+        isinstance(weight_kg, bool) or not math.isfinite(weight_kg)
+        or not 20 <= weight_kg <= 400
+    ):
+        raise ValueError("weight_kg must be between 20 and 400")
+    if temperature_c is not None and (
+        isinstance(temperature_c, bool) or not math.isfinite(temperature_c)
+        or not -50 <= temperature_c <= 60
+    ):
+        raise ValueError("temperature is invalid")
+    if rehearsed_fluid_ml_per_hour is not None and (
+        type(rehearsed_fluid_ml_per_hour) is not int
+        or not 1 <= rehearsed_fluid_ml_per_hour <= 3000
+    ):
+        raise ValueError("rehearsed fluid intake is invalid")
+    if rehearsed_sodium_mg_per_hour is not None and (
+        type(rehearsed_sodium_mg_per_hour) is not int
+        or not 0 <= rehearsed_sodium_mg_per_hour <= 5000
+    ):
+        raise ValueError("rehearsed sodium intake is invalid")
+    runtime = HostRuntime.load(data_home)
+    plans = [
+        item for item in runtime.records.list_current(runtime.athlete_id, kind="training-plan")
+        if item.data.get("status") == "approved"
+    ]
+    selected = next((item for item in plans if item.data.get("plan_id") == plan_id), None)
+    if selected is None:
+        raise KeyError("approved plan not found")
+    goal_id = selected.data.get("goal_id")
+    latest = max(
+        (item for item in plans if item.data.get("goal_id") == goal_id),
+        key=lambda item: (
+            int(str(item.data.get("version", 0))), item.created_at,
+        ),
+    )
+    if latest.record_id != selected.record_id:
+        raise ValueError("plan version changed; select the latest approved plan")
+    raw_sessions = selected.data.get("sessions")
+    if not isinstance(raw_sessions, list):
+        raise ValueError("approved plan has no sessions")
+    sessions = [item for item in raw_sessions if isinstance(item, dict)]
+    requested = next((item for item in sessions if item.get("session_id") == session_id), None)
+    if requested is None:
+        raise KeyError("planned session not found")
+    brick_id = requested.get("brick_id")
+    selected_sessions = (
+        [item for item in sessions if item.get("brick_id") == brick_id
+         and item.get("session_date") == requested.get("session_date")]
+        if isinstance(brick_id, str) and brick_id else [requested]
+    )
+    selected_sessions.sort(key=lambda item: int(str(item.get("session_order", 1))))
+    durations = [item.get("duration_min") for item in selected_sessions]
+    if any(type(value) is not int or value <= 0 for value in durations):
+        raise ValueError("selected plan sessions need positive duration minutes")
+    duration_min = sum(cast(int, value) for value in durations)
+    if duration_min > 1440:
+        raise ValueError("fueling preview supports at most 24 hours")
+    intensity_labels = [
+        "hard" if item.get("session_type") == "quality"
+        or str(item.get("intensity")) in {"hard", "quality", "threshold", "interval"}
+        else "moderate" if item.get("session_type") == "long"
+        or item.get("intensity") == "moderate" else "easy"
+        for item in selected_sessions
+    ]
+    intensity_rank = {"easy": 0, "moderate": 1, "hard": 2}
+    intensity = max(intensity_labels, key=lambda label: intensity_rank[label])
+    now = datetime.now(UTC)
+    weight_record_id = None
+    weight_observed_at = None
+    if weight_kg is None:
+        for record in sorted(
+            runtime.records.list_current(runtime.athlete_id, kind="body-weight"),
+            key=lambda item: item.occurred_at, reverse=True,
+        ):
+            if not 0 <= (now - record.occurred_at).days <= 90:
+                continue
+            raw_weight = record.data.get("weight_kg")
+            if (
+                isinstance(raw_weight, (int, float)) and not isinstance(raw_weight, bool)
+                and math.isfinite(raw_weight) and 20 <= raw_weight <= 400
+            ):
+                weight_kg = float(raw_weight)
+                weight_record_id = record.record_id
+                weight_observed_at = record.occurred_at.isoformat()
+                break
+    plan_preview = (
+        preview_fueling_plan(
+            weight_kg=weight_kg, duration_min=duration_min, intensity=intensity,
+            is_race=False, temperature_c=temperature_c,
+            rehearsed_fluid_ml_per_hour=rehearsed_fluid_ml_per_hour,
+            rehearsed_sodium_mg_per_hour=rehearsed_sodium_mg_per_hour,
+        )
+        if weight_kg is not None else None
+    )
+    return {
+        "plan_id": plan_id,
+        "plan_record_id": selected.record_id,
+        "goal_id": goal_id,
+        "session_id": session_id,
+        "session_date": requested.get("session_date"),
+        "brick_id": brick_id,
+        "segments": [
+            {key: item.get(key) for key in (
+                "session_id", "sport", "session_order", "duration_min", "distance_m",
+                "session_type", "intensity",
+            )} for item in selected_sessions
+        ],
+        "total_planned_duration_min": duration_min,
+        "carbohydrate_practice_range_g_per_hour":
+            carbohydrate_practice_range(duration_min, intensity),
+        "derived_intensity": intensity,
+        "intensity_source": "approved plan session labels; not measured effort",
+        "weight_source": "user supplied" if weight_record_id is None and weight_kg is not None
+        else "recent body-weight record" if weight_record_id else "unavailable",
+        "weight_record_id": weight_record_id,
+        "weight_observed_at": weight_observed_at,
+        "fueling_preview": plan_preview,
+        "data_gaps": [
+            *(["recent weight or user-provided weight"] if weight_kg is None else []),
+            "actual session duration and effort may differ from the approved plan",
+            "fueling access, product labels and gut tolerance are unverified",
+            *(["swim segment has no in-water fueling access"] if any(
+                item.get("sport") == "swimming" for item in selected_sessions
+            ) else []),
+        ],
         "saved": False,
     }
 

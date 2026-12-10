@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import tempfile
 import unittest
@@ -96,11 +97,15 @@ class WorkBuddyReleaseTests(unittest.TestCase):
             (root / "out").mkdir()
             (root / "out" / "Trimate-V0.0.1.zip").write_bytes(b"old release")
             outputs = build_release(root / "out", wheel)
-            self.assertEqual(set(outputs), {"ai_conversation"})
+            self.assertEqual(set(outputs), {"ai_conversation", "checksums"})
             bundle = outputs["ai_conversation"]
             self.assertEqual(bundle.parent, (root / "out").resolve())
             self.assertEqual(bundle.name, f"Trimate-V{release_version}.zip")
-            self.assertEqual(list(bundle.parent.iterdir()), [bundle])
+            self.assertEqual(set(bundle.parent.iterdir()), {bundle, outputs["checksums"]})
+            self.assertEqual(
+                outputs["checksums"].read_text(),
+                f"{hashlib.sha256(bundle.read_bytes()).hexdigest()}  {bundle.name}\n",
+            )
             with zipfile.ZipFile(bundle) as archive:
                 names = set(archive.namelist())
                 for path in (

@@ -11,6 +11,7 @@ from athlete_growth.adapters.storage import ProfileRegistry, SQLiteRecordStore, 
 from athlete_growth.adapters.storage.sqlite_growth import SQLiteGrowthRepository
 from athlete_growth.application.learn.decision import GrowthDecisionService
 from athlete_growth.domain.records import CanonicalRecord
+from athlete_growth.domain.safety import RiskLevel
 from athlete_growth.interfaces.cli import main as cli_main
 from athlete_growth.interfaces.mcp import server
 
@@ -110,6 +111,69 @@ class GrowthDecisionLoopTests(unittest.TestCase):
         self.assertEqual(preview["risk_level"], "low")
         self.assertEqual(preview["hrv_context"]["recent_vs_prior_pct"], -33.3)
         self.assertIn("usual", [item["id"] for item in preview["options"]])
+
+    def test_daily_decision_explains_today_plan_without_changing_it(self) -> None:
+        with TemporaryDirectory() as temporary:
+            athlete_id, records, growth = self._init(Path(temporary) / "vault")
+            now = datetime(2026, 10, 27, 8, tzinfo=UTC)
+            self._check_in(records, athlete_id, now, pain=0)
+            records.save(CanonicalRecord.create(
+                athlete_id=athlete_id, kind="training-plan", occurred_at=now,
+                data={
+                    "plan_id": "synthetic-plan", "goal_id": "goal-one",
+                    "version": 1, "status": "approved",
+                    "sessions": [
+                        {"session_id": "run", "session_date": "2026-10-27",
+                         "sport": "running", "session_type": "quality",
+                         "intensity": "quality", "duration_min": 50,
+                         "distance_m": 8000, "session_order": 1},
+                        {"session_id": "bike", "session_date": "2026-10-27",
+                         "sport": "cycling", "session_type": "brick",
+                         "duration_min": 60, "session_order": 2, "brick_id": "b1"},
+                        {"session_id": "brick-run", "session_date": "2026-10-27",
+                         "sport": "running", "session_type": "brick",
+                         "duration_min": 20, "session_order": 3, "brick_id": "b1"},
+                    ],
+                },
+            ))
+            service = GrowthDecisionService(
+                athlete_id, records, growth, timezone_name="UTC", clock=lambda: now
+            )
+            preview = service.preview_decision()
+            self.assertEqual(len(preview["planned_sessions"]), 3)
+            self.assertEqual(preview["planned_session_actions"]["usual"][0]["action"],
+                             "follow_confirmed_session")
+            easier = preview["planned_session_actions"]["easy"]
+            self.assertEqual(easier[0]["action"], "preview_full_plan_update")
+            self.assertIsNone(easier[0]["candidate_preview"])
+            self.assertEqual(easier[1]["action"], "preview_full_plan_update")
+            self.assertIsNone(easier[1]["candidate_preview"])
+            service.confirm_decision(str(preview["preview_hash"]), "easy")
+            self.assertEqual(
+                len(records.list_current(athlete_id, kind="training-plan")), 1
+            )
+            records.save(CanonicalRecord.create(
+                athlete_id=athlete_id,
+                kind="plan-execution:synthetic-plan:run",
+                occurred_at=now,
+                data={"plan_id": "synthetic-plan", "session_id": "run",
+                      "status": "completed"},
+            ))
+            refreshed = service.preview_decision()
+            self.assertEqual(
+                refreshed["planned_session_actions"]["easy"][0]["action"],
+                "already_confirmed_execution",
+            )
+            self.assertIsNone(
+                refreshed["planned_session_actions"]["easy"][0]["candidate_preview"]
+            )
+            single = GrowthDecisionService._plan_actions(
+                [{"plan_id": "p", "session_id": "s", "sport": "running",
+                  "session_type": "aerobic", "duration_min": 40, "distance_m": None,
+                  "brick_id": None, "confirmed_execution_status": None}],
+                ("easy",), RiskLevel.LOW,
+            )
+            self.assertEqual(single["easy"][0]["candidate_preview"]["new_duration_min"], 30)
 
     def test_repeated_feedback_requires_user_approval_before_adaptation(self) -> None:
         with TemporaryDirectory() as temporary:

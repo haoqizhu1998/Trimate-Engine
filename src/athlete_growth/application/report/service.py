@@ -8,9 +8,11 @@ from zoneinfo import ZoneInfo
 
 from athlete_growth.application.analyze.service import TrainingAnalytics
 from athlete_growth.application.report.hrv import overnight_hrv_context
+from athlete_growth.application.report.training_week import summarize_training_week
 from athlete_growth.domain.analytics import AnalysisResult
 from athlete_growth.domain.records import CanonicalRecord, JsonValue
 from athlete_growth.domain.safety import SafetyAssessment, SafetyRules
+from athlete_growth.ports.activity_context import ActivityContextReader
 from athlete_growth.ports.repositories import CanonicalRecordRepository
 
 
@@ -26,6 +28,7 @@ class WellnessReport:
     confidence: float
     hrv_context: dict[str, JsonValue] | None = None
     algorithm_version: str = "wellness-report/1.1"
+    training_execution: dict[str, object] | None = None
 
 
 class ReportService:
@@ -36,11 +39,13 @@ class ReportService:
         *,
         timezone_name: str = "UTC",
         projection_record_ids: tuple[str, ...] | None = None,
+        context_reader: ActivityContextReader | None = None,
     ) -> None:
         self.athlete_id = athlete_id
         self.store = store
         self.timezone = ZoneInfo(timezone_name)
         self.projection_record_ids = projection_record_ids
+        self.context_reader = context_reader
         self.analytics = TrainingAnalytics()
         self.safety_rules = SafetyRules()
 
@@ -160,6 +165,26 @@ class ReportService:
             dict.fromkeys((*evidence, *(item for item in hrv_evidence if isinstance(item, str))))
         )
         gaps = list(analytics.data_gaps) + list(safety.data_gaps)
+        execution = None
+        if self.projection_record_ids is None:
+            overlapping = []
+            for item in self.store.list_current(self.athlete_id, kind="training-plan"):
+                try:
+                    plan_start = date.fromisoformat(str(item.data["start_date"]))
+                except (KeyError, ValueError):
+                    continue
+                if plan_start <= end_date and plan_start + timedelta(days=6) >= start_date:
+                    overlapping.append(item)
+            plan = overlapping[0] if len(overlapping) == 1 else None
+            execution = summarize_training_week(
+                self.athlete_id, self.store, end_date=end_date,
+                timezone_name=self.timezone.key, plan=plan, context_reader=self.context_reader,
+            )
+            execution["plan_selection"] = (
+                "single_overlapping_plan" if plan is not None
+                else "multiple_overlapping_plans_review_separately"
+                if overlapping else "no_overlapping_plan"
+            )
         return WellnessReport(
             f"{start_date.isoformat()}/{end_date.isoformat()}",
             objective,
@@ -170,6 +195,7 @@ class ReportService:
             tuple(dict.fromkeys(gaps)),
             analytics.confidence,
             hrv_context,
+            training_execution=execution,
         )
 
     def _records(self, *, start: datetime, end: datetime) -> list[CanonicalRecord]:

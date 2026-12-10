@@ -14,16 +14,24 @@ import sys
 from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
-from typing import TextIO
+from typing import TextIO, TypedDict, cast
 
+from athlete_growth import __version__
 from athlete_growth.interfaces.host import capabilities as host_capabilities
 from athlete_growth.interfaces.host import planning as planning_tools
 from athlete_growth.interfaces.host import tools as host_tools
 from athlete_growth.interfaces.mcp import capabilities as capability_mcp
+from athlete_growth.interfaces.mcp.registry import (
+    _PLANNING_TOOLS,
+    _READ_TOOLS,
+)
+from athlete_growth.interfaces.mcp.registry import (
+    tool_catalog as tool_catalog,
+)
 
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_NAME = "athlete-growth"
-SERVER_VERSION = "0.5.0"
+SERVER_VERSION = __version__
 SERVER_INSTRUCTIONS = (
     "Use this local athlete's MCP tools for evidence-backed training conversations. "
     "Read onboarding, sync and report status before planning. Treat missing check-ins "
@@ -35,265 +43,23 @@ SERVER_INSTRUCTIONS = (
     "Recovery and nutrition outputs are general wellness guidance, not medical care."
 )
 
-_READ_TOOLS: dict[str, tuple[str, dict[str, object]]] = {
-    "get_sync_status": (
-        "Check device-source sync health, last run and pending analysis. "
-        "Use this when the user asks whether their data is current.",
-        {},
-    ),
-    "get_today_report": (
-        "Read the athlete's evidence-backed daily training and wellness report. "
-        "Includes descriptive overnight HRV context when available; never use HRV "
-        "alone as training clearance. Explain uncertainty and safety flags.",
-        {
-            "date": {
-                "type": "string",
-                "format": "date",
-                "description": "Local calendar date (YYYY-MM-DD); omit for today.",
-            }
-        },
-    ),
-    "get_weekly_report": (
-        "Read the athlete's evidence-backed seven-day training report and trends. "
-        "Use this for weekly review or load analysis.",
-        {
-            "end_date": {
-                "type": "string",
-                "format": "date",
-                "description": "Last local calendar date (YYYY-MM-DD); omit for today.",
-            }
-        },
-    ),
-    "list_goals": (
-        "List saved sport, body and race goals with conflicts. "
-        "Use this before recommending a plan.",
-        {},
-    ),
-    "list_notifications": (
-        "Read unread local training-analysis notifications. "
-        "Use this when the user asks what changed since their last conversation.",
-        {},
-    ),
-}
 
-_PLANNING_TOOLS: dict[str, tuple[str, dict[str, object], tuple[str, ...]]] = {
-    "list_open_planning_drafts": (
-        "Resume unfinished goal proposals and plan previews from this private profile.",
-        {},
-        (),
-    ),
-    "propose_goal": (
-        "Create or revise a goal draft from the user's own idea. Review missing fields "
-        "and assumptions with the user before calling confirm_goal.",
-        {
-            "idea": {"type": "string"},
-            "proposal_id": {"type": "string"},
-            "expected_revision": {"type": "integer"},
-            "goal_type": {"type": "string", "enum": ["sport", "body", "race"]},
-            "title": {"type": "string"},
-            "priority": {"type": "integer", "minimum": 1, "maximum": 5},
-            "deadline": {"type": "string", "format": "date"},
-            "target_metric": {"type": "string"},
-            "target_value": {"type": "number"},
-        },
-        (),
-    ),
-    "confirm_goal": (
-        "Save the latest goal draft as an active goal only after the user explicitly "
-        "approves its displayed fields and assumptions.",
-        {"proposal_id": {"type": "string"}, "revision": {"type": "integer"}},
-        ("proposal_id", "revision"),
-    ),
-    "preview_goal_change": (
-        "Preview replacing or deleting an active goal and show affected plans. "
-        "No goal changes yet.",
-        {
-            "action": {"type": "string", "enum": ["replace", "delete"]},
-            "goal_id": {"type": "string"},
-            "reason": {"type": "string"},
-            "goal_type": {"type": "string", "enum": ["sport", "body", "race"]},
-            "title": {"type": "string"},
-            "priority": {"type": "integer", "minimum": 1, "maximum": 5},
-            "deadline": {"type": "string", "format": "date"},
-            "target_metric": {"type": "string"},
-            "target_value": {"type": "number"},
-        },
-        ("action", "goal_id", "reason"),
-    ),
-    "confirm_goal_change": (
-        "Apply a displayed goal replacement or deletion only after explicit user approval. "
-        "Related plans require review.",
-        {"preview_id": {"type": "string"}, "revision": {"type": "integer"}},
-        ("preview_id", "revision"),
-    ),
-    "preview_plan": (
-        "Create a private seven-day plan preview for a confirmed goal. Explain safety "
-        "and data gaps; this does not approve the plan.",
-        {
-            "goal_id": {"type": "string"},
-            "start_date": {"type": "string", "format": "date"},
-            "available_minutes_by_weekday": {
-                "type": "object",
-                "additionalProperties": {"type": "integer", "minimum": 0},
-                "description": (
-                    "Optional for requested_sessions; weekday 0=Monday through 6=Sunday. "
-                    "Missing days have unknown time capacity, not unlimited verified capacity."
-                ),
-            },
-            "max_weekly_minutes": {
-                "type": "integer", "minimum": 1,
-                "description": (
-                    "Optional for requested_sessions; required for automatic generation. "
-                    "When absent, weekly time capacity cannot be verified."
-                ),
-            },
-            "sport": {"type": "string", "enum": ["running", "cycling", "swimming"]},
-            "sports": {
-                "type": "array",
-                "minItems": 2,
-                "maxItems": 3,
-                "uniqueItems": True,
-                "items": {"type": "string", "enum": ["running", "cycling", "swimming"]},
-            },
-            "unavailable_weekdays": {
-                "type": "array",
-                "items": {"type": "integer", "minimum": 0, "maximum": 6},
-            },
-            "preferred_quality_weekday": {"type": "integer", "minimum": 0, "maximum": 6},
-            "preferred_long_weekday": {"type": "integer", "minimum": 0, "maximum": 6},
-            "focus_sport": {"type": "string", "enum": ["running", "cycling", "swimming"]},
-            "aerobic_mixing": {"type": "boolean"},
-            "use_saved_preferences": {"type": "boolean"},
-            "requested_sessions": {
-                "type": "array",
-                "description": (
-                    "Complete user-specified seven-day schedule. Each item is one sport leg; "
-                    "list order is the default order within a day. A bike-run brick uses two "
-                    "consecutive items with the same brick_id, cycling then running. "
-                    "Each leg needs duration_min or distance_m; both are optional relative "
-                    "to each other. Distances are meters. Never infer the missing target."
-                ),
-                "minItems": 1,
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "session_date": {"type": "string", "format": "date"},
-                        "sport": {"type": "string", "enum": ["running", "cycling", "swimming"]},
-                        "duration_min": {"type": "integer", "minimum": 1},
-                        "distance_m": {"type": "integer", "minimum": 1},
-                        "session_order": {"type": "integer", "minimum": 1},
-                        "session_type": {
-                            "type": "string",
-                            "enum": ["aerobic", "recovery", "quality", "long", "brick"],
-                        },
-                        "intensity": {"type": "string", "enum": ["easy", "quality"]},
-                        "objective": {"type": "string"},
-                        "brick_id": {"type": "string"},
-                    },
-                    "required": ["session_date", "sport"],
-                    "anyOf": [
-                        {"required": ["duration_min"]},
-                        {"required": ["distance_m"]},
-                    ],
-                },
-            },
-        },
-        ("goal_id", "start_date"),
-    ),
-    "confirm_plan": (
-        "Save a previously displayed plan preview only after the user explicitly "
-        "approves it. Stale previews are rejected.",
-        {"preview_id": {"type": "string"}, "revision": {"type": "integer"}},
-        ("preview_id", "revision"),
-    ),
-    "review_plan": (
-        "Check an approved plan for goal changes, new training data and a nearby deadline; "
-        "return reasons for replanning without modifying it.",
-        {"plan_id": {"type": "string"}},
-        ("plan_id",),
-    ),
-    "preview_plan_update": (
-        "Create a revised seven-day plan draft from an approved plan's saved constraints and "
-        "current evidence. Show changes before confirmation.",
-        {
-            "plan_id": {"type": "string"},
-            "goal_id": {"type": "string"},
-            "start_date": {"type": "string", "format": "date"},
-        },
-        ("plan_id",),
-    ),
-}
-
-_PLANNING_TOOLS["preview_plan_update"][1]["requested_sessions"] = (
-    _PLANNING_TOOLS["preview_plan"][1]["requested_sessions"]
-)
-
-_PLANNING_TOOLS["preview_plan_blocks"] = (
-    "Preview a configurable multiweek sport-focus rotation. Only the first seven days "
-    "become a confirmable plan draft; later weeks are structural forecasts.",
-    {
-        **_PLANNING_TOOLS["preview_plan"][1],
-        "weeks": {"type": "integer", "minimum": 2, "maximum": 12},
-        "focus_sequence": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 12,
-            "items": {"type": "string", "enum": ["running", "cycling", "swimming"]},
-        },
-    },
-    (*_PLANNING_TOOLS["preview_plan"][2], "weeks"),
-)
-
-_PLANNING_TOOLS["preview_plan_adjustment"] = (
-    "Preview a user-requested skip, shorter session, easy sport substitution or move "
-    "within the current week. Never changes an approved plan until confirm_plan.",
-    {
-        "plan_id": {"type": "string"},
-        "session_id": {"type": "string"},
-        "action": {"type": "string", "enum": ["skip", "shorten", "substitute", "move"]},
-        "reason": {"type": "string", "maxLength": 300},
-        "new_date": {"type": "string", "format": "date"},
-        "new_sport": {"type": "string", "enum": ["running", "cycling", "swimming"]},
-        "new_duration_min": {"type": "integer", "minimum": 1},
-    },
-    ("plan_id", "session_id", "action", "reason"),
-)
+class _PlanInputs(TypedDict):
+    goal_id: str
+    start_date: date
+    available_minutes_by_weekday: dict[int, int]
+    max_weekly_minutes: int | None
+    sport: str | None
+    sports: tuple[str, ...]
+    unavailable_weekdays: tuple[int, ...]
+    preferred_quality_weekday: int | None
+    preferred_long_weekday: int | None
+    focus_sport: str | None
+    aerobic_mixing: bool | None
+    use_saved_preferences: bool
+    requested_sessions: tuple[dict[str, object], ...]
 
 
-def tool_catalog() -> list[dict[str, object]]:
-    """Expose narrow read and draft/confirm tools with honest annotations."""
-
-    reads = [
-        {
-            "name": name,
-            "description": description,
-            "inputSchema": {
-                "type": "object",
-                "properties": properties,
-                "additionalProperties": False,
-            },
-            "annotations": {"readOnlyHint": True, "destructiveHint": False},
-        }
-        for name, (description, properties) in _READ_TOOLS.items()
-    ]
-    planning = [
-        {
-            "name": name,
-            "description": description,
-            "inputSchema": {
-                "type": "object",
-                "properties": properties,
-                "required": list(required),
-                "additionalProperties": False,
-            },
-            "annotations": {
-                "readOnlyHint": name in {"list_open_planning_drafts", "review_plan"},
-                "destructiveHint": False,
-            },
-        }
-        for name, (description, properties, required) in _PLANNING_TOOLS.items()
-    ]
-    return reads + planning + capability_mcp.tool_catalog()
 
 
 def call_tool(name: str, arguments: Mapping[str, object], data_home: Path) -> dict[str, object]:
@@ -406,9 +172,8 @@ def _call_planning_tool(
         )
     if name in {"preview_plan", "preview_plan_blocks"}:
         for field in ("preferred_quality_weekday", "preferred_long_weekday"):
-            if field in arguments and (
-                type(arguments[field]) is not int or not 0 <= arguments[field] <= 6
-            ):
+            weekday = arguments.get(field)
+            if field in arguments and (type(weekday) is not int or not 0 <= weekday <= 6):
                 raise ValueError("preferred weekdays must be between 0 and 6")
         if "aerobic_mixing" in arguments and type(arguments["aerobic_mixing"]) is not bool:
             raise ValueError("aerobic_mixing must be a boolean")
@@ -444,7 +209,7 @@ def _call_planning_tool(
             not isinstance(item, dict) for item in raw_requested
         ):
             raise ValueError("requested_sessions must be an array of session objects")
-        plan_inputs = dict(
+        plan_inputs = _PlanInputs(
             goal_id=_required_string(arguments, "goal_id"),
             start_date=date.fromisoformat(_required_string(arguments, "start_date")),
             available_minutes_by_weekday=available,
@@ -453,14 +218,14 @@ def _call_planning_tool(
                 if "max_weekly_minutes" in arguments else None
             ),
             sport=_required_string(arguments, "sport") if "sport" in arguments else None,
-            sports=tuple(raw_sports),
-            unavailable_weekdays=tuple(raw_unavailable),
+            sports=tuple(cast(list[str], raw_sports)),
+            unavailable_weekdays=tuple(cast(list[int], raw_unavailable)),
             preferred_quality_weekday=_optional_int(arguments, "preferred_quality_weekday"),
             preferred_long_weekday=_optional_int(arguments, "preferred_long_weekday"),
             focus_sport=_optional_string(arguments, "focus_sport"),
-            aerobic_mixing=arguments.get("aerobic_mixing"),
-            use_saved_preferences=arguments.get("use_saved_preferences", True),
-            requested_sessions=tuple(raw_requested),
+            aerobic_mixing=cast(bool | None, arguments.get("aerobic_mixing")),
+            use_saved_preferences=cast(bool, arguments.get("use_saved_preferences", True)),
+            requested_sessions=tuple(cast(list[dict[str, object]], raw_requested)),
         )
         if name == "preview_plan_blocks":
             raw_sequence = arguments.get("focus_sequence", [])

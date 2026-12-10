@@ -48,6 +48,19 @@ if ($coros -match '^[yY]$') {
   }
 }
 
+$zepp = Read-Host '已安装并授权 ZeppBridge，连接华米/Amazfit 数据？(y/N)'
+if ($zepp -match '^[yY]$') {
+  $start = (Get-Date).AddDays(-2).ToString('yyyy-MM-dd')
+  $end = (Get-Date).ToString('yyyy-MM-dd')
+  & $cli sync --source zepp --start $start --end $end
+  if ($LASTEXITCODE -eq 0) {
+    & $cli automation-configure --source zepp --interval-minutes 120
+    if ($LASTEXITCODE -eq 0) { $autoSelected = $true }
+  } else {
+    Write-Warning 'ZeppBridge 本机同步未通过，请先在其桌面端登录并同步。'
+  }
+}
+
 if ($autoSelected) {
   $answer = Read-Host '电脑登录时自动同步并分析训练数据？(y/N)'
   if ($answer -match '^[yY]$') {

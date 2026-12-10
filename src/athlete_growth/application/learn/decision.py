@@ -10,13 +10,14 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import cast
 from zoneinfo import ZoneInfo
 
-from athlete_growth.adapters.storage.sqlite_growth import SQLiteGrowthRepository
 from athlete_growth.application.preferences import current_training_preferences
 from athlete_growth.application.report import ReportService
+from athlete_growth.domain.records import CanonicalRecord
 from athlete_growth.domain.safety import RiskLevel
+from athlete_growth.ports.growth import GrowthRepository
 from athlete_growth.ports.repositories import CanonicalRecordRepository
 
-DECISION_VERSION = "training-decision/1.0"
+DECISION_VERSION = "training-decision/1.1"
 ADAPTATION_VERSION = "growth-adaptation/1.0"
 _OPTION_LABELS = {
     "usual": "Stay within the usual routine or confirmed plan; do not add load.",
@@ -35,7 +36,7 @@ class GrowthDecisionService:
         self,
         athlete_id: str,
         records: CanonicalRecordRepository,
-        growth: SQLiteGrowthRepository,
+        growth: GrowthRepository,
         *,
         timezone_name: str,
         clock: Callable[[], datetime] | None = None,
@@ -51,6 +52,124 @@ class GrowthDecisionService:
         if now.tzinfo is None or now.utcoffset() is None:
             raise ValueError("clock must be timezone-aware")
         return now.astimezone(UTC)
+
+    def _today_plan(self, day: date) -> tuple[list[dict[str, object]], bool]:
+        latest_by_goal: dict[str, CanonicalRecord] = {}
+        for plan in self.records.list_current(
+            self.athlete_id, kind="training-plan", end=self._now()
+        ):
+            if plan.data.get("status") != "approved":
+                continue
+            goal_id = str(plan.data.get("goal_id"))
+            previous = latest_by_goal.get(goal_id)
+            version = plan.data.get("version")
+            previous_version = previous.data.get("version") if previous is not None else None
+            if previous is None or (
+                version if type(version) is int else 0, plan.created_at
+            ) > (
+                previous_version if type(previous_version) is int else 0,
+                previous.created_at,
+            ):
+                latest_by_goal[goal_id] = plan
+        sessions: list[dict[str, object]] = []
+        confirmed = {
+            (str(item.data.get("plan_id")), str(item.data.get("session_id"))):
+            item.data.get("status")
+            for item in self.records.list_current(self.athlete_id, end=self._now())
+            if item.kind.startswith("plan-execution:")
+        }
+        for plan in latest_by_goal.values():
+            raw = plan.data.get("sessions")
+            if not isinstance(raw, list):
+                continue
+            for session in raw:
+                if not isinstance(session, dict) or session.get("session_date") != day.isoformat():
+                    continue
+                sessions.append({
+                    "plan_id": plan.data.get("plan_id"),
+                    "session_id": session.get("session_id"),
+                    "sport": session.get("sport"),
+                    "session_type": session.get("session_type"),
+                    "intensity": session.get("intensity"),
+                    "duration_min": session.get("duration_min"),
+                    "distance_m": session.get("distance_m"),
+                    "session_order": session.get("session_order"),
+                    "brick_id": session.get("brick_id"),
+                    "confirmed_execution_status": confirmed.get((
+                        str(plan.data.get("plan_id")), str(session.get("session_id"))
+                    )),
+                })
+        sessions.sort(key=lambda item: (
+            int(item["session_order"]) if type(item["session_order"]) is int else 1,
+            str(item["plan_id"]), str(item["session_id"]),
+        ))
+        return sessions[:12], len(sessions) > 12
+
+    @staticmethod
+    def _plan_actions(
+        sessions: list[dict[str, object]], options: tuple[str, ...], risk: RiskLevel
+    ) -> dict[str, list[dict[str, object]]]:
+        result: dict[str, list[dict[str, object]]] = {}
+        for option in options:
+            actions = []
+            for session in sessions:
+                candidate: dict[str, object] | None = None
+                if session["confirmed_execution_status"] is not None:
+                    action = "already_confirmed_execution"
+                elif option == "usual":
+                    action = "follow_confirmed_session"
+                elif option == "pause":
+                    action = "pause_and_review_plan"
+                    if risk == RiskLevel.LOW and session["brick_id"] is None:
+                        candidate = {
+                            "tool": "preview_plan_adjustment",
+                            "plan_id": session["plan_id"],
+                            "session_id": session["session_id"],
+                            "action": "skip",
+                            "reason": "athlete-selected pause after daily decision preview",
+                        }
+                elif (
+                    risk != RiskLevel.LOW or session["brick_id"] is not None
+                    or session["session_type"] in {"quality", "long"}
+                ):
+                    action = "preview_full_plan_update"
+                else:
+                    duration = session["duration_min"]
+                    if type(duration) is not int or duration <= 1:
+                        action = "preview_full_plan_update"
+                    else:
+                        action = "preview_shorten"
+                        target = max(1, round(duration * 0.75))
+                        target = min(duration - 1, target)
+                        candidate = {
+                            "tool": "preview_plan_adjustment",
+                            "plan_id": session["plan_id"],
+                            "session_id": session["session_id"],
+                            "action": "shorten",
+                            "new_duration_min": target,
+                            "reason": "athlete-selected easier option after daily decision preview",
+                        }
+                actions.append({
+                    "plan_id": session["plan_id"],
+                    "session_id": session["session_id"],
+                    "sport": session["sport"],
+                    "planned_duration_min": session["duration_min"],
+                    "planned_distance_m": session["distance_m"],
+                    "planned_session_type": session["session_type"],
+                    "action": action,
+                    "adjustment_intent": (
+                        "review a lower-intensity plan while preserving feasible volume"
+                        if action == "preview_full_plan_update" and option == "easy"
+                        else "shorten this easy session without adding a makeup session"
+                        if action == "preview_shorten" else None
+                    ),
+                    "candidate_preview": candidate,
+                    "requires_separate_plan_preview": action not in {
+                        "follow_confirmed_session", "already_confirmed_execution"
+                    },
+                })
+            result[option] = actions
+        return result
 
     def _preview_state(self) -> tuple[dict[str, object], tuple[str, ...], str | None]:
         now = self._now()
@@ -80,6 +199,8 @@ class GrowthDecisionService:
         else:
             options = ("usual", "easy", "pause")
             recommended = "easy" if active is not None or report.confidence < 0.5 else "usual"
+        planned_sessions, plan_truncated = self._today_plan(day)
+        plan_actions = self._plan_actions(planned_sessions, options, report.safety.level)
         context: dict[str, object] = {
             "day": day.isoformat(),
             "risk_level": report.safety.level.value,
@@ -95,6 +216,10 @@ class GrowthDecisionService:
             "safety_ruleset_version": report.safety.ruleset_version,
             "active_adaptation_id": active["adaptation_id"] if active else None,
             "decision_version": DECISION_VERSION,
+            "planned_sessions": planned_sessions,
+            "planned_sessions_truncated": plan_truncated,
+            "planned_session_actions": plan_actions,
+            "plan_change_applied": False,
         }
         preview_hash = _digest(
             {

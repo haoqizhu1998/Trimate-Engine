@@ -490,6 +490,21 @@ def known_activity_summaries(
     for record in records:
         if record.kind != "activity" or record.data.get("detail_status") != "complete":
             continue
+        expected_laps = record.data.get("lap_count")
+        stored_laps = record.data.get("laps")
+        if (
+            type(expected_laps) is int
+            and expected_laps > (
+                len(stored_laps) if isinstance(stored_laps, list) else 0
+            )
+        ):
+            continue  # Old versions kept only the first 200 laps; backfill on sync.
+        if (
+            isinstance(stored_laps, list)
+            and len(stored_laps) >= 200
+            and record.data.get("lap_storage_complete") is not True
+        ):
+            continue  # Old international FIT parsing could hide its true lap count.
         digest = record.data.get("garmin_summary_sha256")
         if not isinstance(digest, str):
             continue
@@ -553,8 +568,11 @@ def _canonical_payload(kind: str, payload: dict[str, object]) -> dict[str, JsonV
                 "distance_m": _number(lap.get("distance")),
                 "avg_hr": _first_number(lap, "averageHR", "averageHeartRate"),
                 "avg_power_w": _first_number(lap, "averagePower", "avgPower"),
+                "elevation_gain_m": _first_number(lap, "elevationGain", "totalAscent"),
+                "elevation_loss_m": _first_number(lap, "elevationLoss", "totalDescent"),
+                "avg_temperature_c": _first_number(lap, "averageTemperature", "avgTemperature"),
             }
-            for lap in raw_laps[:200]
+            for lap in raw_laps
         ]
         missing = sync.get("missing_sections")
         detail_document = _object(sections.get("details")) or {}
@@ -580,12 +598,18 @@ def _canonical_payload(kind: str, payload: dict[str, object]) -> dict[str, JsonV
                 **({"avg_power_w": power} if power is not None else {}),
                 **({"avg_cadence_rpm": cadence} if cadence is not None else {}),
                 "elevation_gain_m": _number(combined.get("elevationGain")),
+                "avg_temperature_c": _first_number(
+                    combined, "averageTemperature", "avgTemperature"
+                ),
                 "calories": _number(combined.get("calories")),
                 "steps": _number(combined.get("steps")),
                 "device_id": _scalar(combined.get("deviceId")),
                 **({"pool_length_m": _number(combined.get("poolLength"))}
                    if combined.get("poolLength") is not None else {}),
-                **({"lap_count": len(raw_laps), "laps": laps} if raw_laps else {}),
+                **({
+                    "lap_count": len(raw_laps), "laps": laps,
+                    "lap_storage_complete": True,
+                } if raw_laps else {}),
                 **(
                     {
                         "garmin_summary_sha256": sync.get("summary_sha256"),

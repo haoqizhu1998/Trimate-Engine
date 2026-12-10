@@ -2,14 +2,14 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
-APP_HOME="$HOME/.local/share/athlete-growth"
+APP_HOME="${TRIMATE_APP_HOME:-$HOME/.local/share/athlete-growth}"
 AUTOMATED=0
 HOST=""
 if [ "${1:-}" = "--automated" ]; then
   AUTOMATED=1
   HOST="${2:-}"
-  if [ "$HOST" != "codex" ] && [ "$HOST" != "workbuddy" ]; then
-    echo "自动安装须指定 codex 或 workbuddy 宿主。" >&2
+  if [ "$HOST" != "codex" ] && [ "$HOST" != "workbuddy" ] && [ "$HOST" != "deepseek-harness" ]; then
+    echo "自动安装须指定 deepseek-harness、workbuddy 或 codex 宿主。" >&2
     exit 2
   fi
 fi
@@ -68,7 +68,16 @@ if [ "$AUTOMATED" -eq 1 ]; then
     --cli "$APP_HOME/venv/bin/athlete-growth"
   exit 0
 fi
-echo "安装完成，接下来建立个人档案。"
-ATHLETE_GROWTH_INSTALLER=1 "$APP_HOME/开始使用.command"
-echo "请回到当前 AI 对话，让 AI 检查并连接本机 Trimate MCP。"
+echo "请选择使用 Trimate 的客户端：1 DeepSeek Harness；2 WorkBuddy；3 Codex。"
+read -r -p "选择 [1]：" HOST_CHOICE
+case "${HOST_CHOICE:-1}" in
+  1) HOST="deepseek-harness" ;;
+  2) HOST="workbuddy" ;;
+  3) HOST="codex" ;;
+  *) echo "选择无效，请重新运行安装程序。" >&2; exit 2 ;;
+esac
+"$APP_HOME/venv/bin/python" "bootstrap-local.py" --host "$HOST" \
+  --cli "$APP_HOME/venv/bin/athlete-growth"
+echo "本机安装和自检完成。请在所选客户端打开上方 workspace 目录，信任后新建对话。"
+echo "设备授权可在首次对话中按需完成。"
 read -r -p "按回车关闭窗口..." _

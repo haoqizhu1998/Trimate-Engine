@@ -443,7 +443,7 @@ def _fit_summary(content: bytes) -> dict[str, object] | None:
                     continue
                 if frame.name == "record":
                     sample_count += 1
-                elif frame.name == "lap" and len(laps) < 200:
+                elif frame.name == "lap":
                     fields = {field.name: field.value for field in frame.fields}
                     laps.append({
                         "duration": fields.get("total_timer_time"),

@@ -12,7 +12,8 @@ if [[ "$CONFIRM" != "y" && "$CONFIRM" != "Y" ]]; then
 fi
 if [ -x "$CLI" ]; then
   "$CLI" automation-uninstall-macos || true
-  "$CLI" workbuddy-unconfigure || true
+  "$CLI" host-unconfigure --host workbuddy || true
+  "$CLI" host-unconfigure --host deepseek-harness || true
 fi
 if [ -L "$APP_HOME" ]; then
   echo "安装目录是符号链接，请手动检查后移除。"

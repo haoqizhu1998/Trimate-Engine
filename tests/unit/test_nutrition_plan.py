@@ -37,7 +37,18 @@ class NutritionPlanTests(unittest.TestCase):
         )
         self.assertEqual(plan.carbohydrate_g_per_hour, (0, 0))
 
-    def test_heat_does_not_raise_fixed_fluid_target_above_measured_sweat_rate(self) -> None:
+    def test_long_easy_training_has_lower_practice_range_than_hard_race(self) -> None:
+        athlete = models.NutritionProfile(weight_kg=70)
+        easy = service.NutritionPlanner().plan(
+            athlete, models.FuelingContext(duration_min=180, intensity="easy", is_race=False)
+        )
+        hard = service.NutritionPlanner().plan(
+            athlete, models.FuelingContext(duration_min=180, intensity="hard", is_race=True)
+        )
+        self.assertEqual(easy.carbohydrate_g_per_hour, (30, 60))
+        self.assertEqual(hard.carbohydrate_g_per_hour, (60, 90))
+
+    def test_sweat_rate_does_not_become_fluid_or_sodium_prescription(self) -> None:
         athlete = models.NutritionProfile(weight_kg=70, sweat_rate_ml_per_hour=450)
         plan = service.NutritionPlanner().plan(
             athlete,
@@ -45,8 +56,21 @@ class NutritionPlanTests(unittest.TestCase):
                 duration_min=180, intensity="hard", is_race=True, temperature_c=30
             ),
         )
-        self.assertEqual(plan.fluid_ml_per_hour, (450, 450))
+        self.assertIsNone(plan.fluid_ml_per_hour)
+        self.assertIsNone(plan.sodium_mg_per_hour)
         self.assertTrue(any("heat" in gap for gap in plan.data_gaps))
+        self.assertTrue(any("sweat rate is a loss" in gap for gap in plan.data_gaps))
+
+    def test_rehearsed_intake_is_labeled_as_user_input(self) -> None:
+        athlete = models.NutritionProfile(
+            weight_kg=70, rehearsed_fluid_ml_per_hour=500,
+            rehearsed_sodium_mg_per_hour=350,
+        )
+        plan = service.NutritionPlanner().plan(
+            athlete, models.FuelingContext(duration_min=150, intensity="hard", is_race=False)
+        )
+        self.assertEqual(plan.fluid_ml_per_hour, (500, 500))
+        self.assertEqual(plan.sodium_mg_per_hour, (350, 350))
 
 
 if __name__ == "__main__":

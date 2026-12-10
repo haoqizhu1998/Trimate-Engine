@@ -265,6 +265,22 @@ def _canonical(
         ]
         if isinstance(groups, list) else []
     )
+    canonical_laps = []
+    for lap in lap_rows:
+        lap_duration = _number(lap, "durationSeconds", "lapTimeSeconds", "duration")
+        lap_distance = _number(lap, "distanceMeters", "distanceM", "distance")
+        if lap_distance is None and (distance_km := _number(lap, "distanceKm")) is not None:
+            lap_distance = distance_km * 1000
+        canonical_laps.append({
+            "duration_min": lap_duration / 60 if lap_duration is not None else None,
+            "distance_m": lap_distance,
+            "avg_hr": _number(lap, "avgHr", "averageHeartRate"),
+            "avg_power_w": _number(lap, "avgPower", "averagePower"),
+            "avg_cadence_rpm": _number(lap, "avgCadence", "averageCadence"),
+            "elevation_gain_m": _number(lap, "elevationGain", "totalAscent"),
+            "elevation_loss_m": _number(lap, "elevationLoss", "totalDescent"),
+            "avg_temperature_c": _number(lap, "avgTemperature", "averageTemperature"),
+        })
     return cast(dict[str, JsonValue], {
         "calendar_date": occurred.astimezone(CN_TIMEZONE).date().isoformat(),
         "sport": _value(summary, "sportName", "sport") or f"coros:{sport_type}",
@@ -276,7 +292,7 @@ def _canonical(
         "avg_power_w": _number(detail, "avgPower", "averagePower"),
         "avg_cadence_rpm": _number(detail, "avgCadence", "averageCadence"),
         "lap_count": len(lap_rows),
-        "laps": lap_rows[:200],
+        "laps": canonical_laps,
         "detail_status": "partial",
         "detail_missing_sections": ["original_fit"],
     })

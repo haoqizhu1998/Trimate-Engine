@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -61,6 +64,34 @@ class ConsumerBootstrapTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     bootstrap.configure_codex(Path("/python"), Path("/data"), path)
                 self.assertEqual(path.read_text(), content)
+
+    def test_harness_bootstrap_requires_real_local_probe_and_returns_workspace(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cli = root / "cli"
+            cli.write_text("synthetic")
+            calls = []
+            def run(*args):
+                calls.append(args)
+                if "host-configure" in args:
+                    output = {"workspace": str(root / "workspace"), "instructions_installed": True}
+                elif "host-check" in args:
+                    output = {"mcp_runtime_verified": True}
+                else:
+                    output = {}
+                return subprocess.CompletedProcess(args, 0, json.dumps(output), "")
+            output = StringIO()
+            with (
+                patch("sys.argv", [str(SOURCE), "--host", "deepseek-harness", "--cli", str(cli),
+                                   "--data-home", str(root / "vault")]),
+                patch.object(bootstrap, "_run", side_effect=run), redirect_stdout(output),
+            ):
+                self.assertEqual(bootstrap.main(), 0)
+            result = json.loads(output.getvalue())
+            self.assertTrue(result["local_mcp_probe"])
+            self.assertFalse(result["tool_verified"])
+            self.assertEqual(result["workspace"], str(root / "workspace"))
+            self.assertTrue(any("host-check" in args for args in calls))
 
 
 if __name__ == "__main__":

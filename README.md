@@ -1,5 +1,7 @@
 # Trimate
 
+**用户安装：把本仓库链接发给 DeepSeek Harness（DPH）或 WorkBuddy（WB）桌面端，并说“请安装 Trimate 并引导我开始使用”。AI 请先读 [INSTALL.md](INSTALL.md)，按 V1.19.0 下载、校验并安装。** 无需用户手动传 ZIP、安装 Git 或编辑 MCP 配置；客户端授权、信任项目及设备登录仍由用户本人完成。
+
 这是一个本地优先、证据可追溯的个人训练工具。它把 Garmin 中国区或文件中的训练数据保存到用户自己的私有数据保险库，用确定性算法生成日报、周报和安全提示；AI 是可选解释层，不是核心计算依赖。
 
 ## 开源与个人数据
@@ -8,9 +10,9 @@ Trimate 的产品源码、Agent/Skill、数据库结构、合成测试和公开�
 
 仓库和发布包不包含任何人的训练记录、身体数据、设备登录会话或 API 密钥。每位用户在自己的电脑上建立私有数据目录并连接自己的设备；上传源码或 ZIP 到 GitHub 不会同步用户数据。公开提 Issue 或贡献代码时请使用合成数据，参见 [贡献指南](CONTRIBUTING.md) 和 [安全说明](SECURITY.md)。
 
-当前安装包尚未完成 Windows 实机及 WorkBuddy 新用户端到端验收；支持附件的普通 GPT 网页对话也无法单凭 ZIP 安装本机 MCP。当前可用范围与限制见下文和 [普通用户交付](docs/workbuddy-consumer-install.md)。
+当前安装包尚未完成 Windows 实机及 DeepSeek Harness / WorkBuddy 新用户端到端验收；支持附件的普通 GPT 网页对话也无法单凭 ZIP 安装本机 MCP。当前可用范围与限制见下文和 [普通用户交付](docs/workbuddy-consumer-install.md)。
 
-GPT/Codex、WorkBuddy、Coze 是平行的对话载体；佳明、高驰是平行的设备数据来源。设备连接、标准化、去重和分析属于产品通用能力，不绑在某个载体上。佳明中国区与国际区均支持本机自动入库，国际区通过每位用户自己的官方 Personal API Key 连接；高驰有官方 MCP 在线查询及试验性本机轮询，真实账号链路仍需验收。见[设备连接能力](docs/device-connections.md)。
+GPT/Codex、DeepSeek Harness、WorkBuddy、Coze 是平行的对话载体；佳明、高驰是平行的设备数据来源。设备连接、标准化、去重和分析属于产品通用能力，不绑在某个载体上。佳明中国区与国际区均支持本机自动入库，国际区通过每位用户自己的官方 Personal API Key 连接；高驰有官方 MCP 在线查询及试验性本机轮询，真实账号链路仍需验收。见[设备连接能力](docs/device-connections.md)。
 
 产品提供训练与一般健康指导，不提供疾病诊断、治疗、处方或紧急监护。疼痛、疾病、肿胀或日常功能受限会触发确定性安全规则，并建议用户寻求合适的专业帮助。
 
@@ -29,11 +31,19 @@ GPT/Codex、WorkBuddy、Coze 是平行的对话载体；佳明、高驰是平行
 - 多周专项重点轮换：预览 2–12 周方向，首周生成可确认的七天草案；赛前一周与比赛周有保守减量提示，后续周重新评估数据与安全状态后再预览、确认。
 - 用户临时改课：可预览本周单节课的跳过、缩短、低强度换项目或挪动；自动同步的新活动若落在已批准计划周内，会发出复核通知，具体改动经用户确认后保存为新版本。
 - 新活动与课表核对：同日或相邻一天的活动会形成唯一、跨日或有歧义的候选关系，并列出额外活动；用户核对完成状态、RPE 和疼痛后再确认写入，设备数据不会自动判定完成。
+- 单次训练分析：`analyze_session.structured_report` 返回统一六栏报告材料，并按跑步、户外/室内骑行、泳池/公开水域游泳、铁三或骑跑转换选择项目模块；只呈现已记录或可核算的指标，高级指标和主观信息的缺口明确列出。详见[分析输出契约](docs/workout-analysis-contract.md)。
+- 周训练执行闭环：周报汇总每节活动的自动识别课型、执行趋势与证据限制；已确认计划课单独统计覆盖和状态，未核对活动不计完成。计划复核和新版七天草案沿用同一份证据摘要，单次表现变化不会自动改课。详见[周训练执行契约](docs/weekly-training-review-contract.md)。
+- 今日训练决策会读取当天已批准课表，按常规、轻松或暂停给出逐节执行或改课预览路径；骑跑转换需要整体复核。确认决策只保存选择，课表变更仍需另行预览与确认。详见[今日决策契约](docs/daily-decision-plan-contract.md)。
+- 多项目赛事预览按泳、换项、骑、跑逐段计算目标与累计时间，检查用户提供的赛道背景及已演练补给的可取用时点；仅核算执行条件，不预测完赛成绩。详见[赛事执行方法](experience/docs/race-execution-methodology.md)。
+- 复训评估增加活动中、活动后和次日症状反应核对；缺少反应证据时不自动升级阶段，也不套用固定训练量百分比。需暂停进阶的信号会建议专业评估。详见[复训方法与边界](experience/docs/return-to-training-methodology.md)。
+- 营养工具可读取最新已批准课次和完整砖课时长，标明近期体重证据来源，并给出只读补给练习参考。饮水和钠每小时数值只显示用户声明的已演练摄入量；出汗率不直接转成饮水目标。餐食估算只能使用用户本次提供的材料，产品尚无饮食日志、长期能量账本或餐单写入。详见[补给方法](experience/docs/fueling-methodology.md)。
+- 昨日训练与今日分析默认完整展开“训练总结、身体状态、当前训练目标、详细数据分析、原因分析、未来建议”；昨日按用户时区取该日活动，今日结合只读训练决策预览与数据新鲜度。用户要求简短时才压缩。
 - 可连接 Codex app-server 的 MCP 重载命令：`athlete-growth mcp-reload`；桌面嵌入式会话若无控制 socket，命令会提示需要重启，详见 [GPT 对话接入](docs/chatgpt-mcp.md)。
 - 高驰 COROS 官方 MCP 的中国区在线连接与本机试验性轮询见[设备连接](docs/device-connections.md)。本机同步依赖官方 OAuth helper 和机器可读的活动列表，真实账号链路尚需验收。
 - 佳明国际区通过[官方 Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api/)接入；Key 只由每位用户在本机隐藏输入，连接成功后新增自动同步策略。国际区真实账号链路仍需用户自行验收。
+- 松拓、华米/Amazfit、华为运动健康及苹果健康支持用户授权本机桥接后按需主动查询，并将结果校验、去重写入私有库。华米 ZeppBridge 还可选后台轮询。苹果健康需要 iPhone HealthKit 采集端和 Mac 本地库；四种桥接均待真实账号/设备验收，见[设备扩展](docs/device-connection-expansion.md)。
 
-尚未实现：ChatGPT 网页端插件的账号侧安装与远程连接、Coze 适配、HTTP/OpenAPI 传输；通用交付 ZIP 内含双平台本机引擎安装文件，但尚未完成 Windows 实机、WorkBuddy 客户端及全新机器验收，跨对话常驻仍需宿主配置；OAuth/OIDC 与官方 Garmin 商业 Push；邮件和移动端投递；Linux systemd 安装器；独立 Web/App；托管、多用户常驻服务。本地 MCP 适配器不等于 ChatGPT 插件已经安装。当前目标共创需要用户/对话宿主补充类型等字段；目标支持新增、替换、删除的预览与确认。计划支持近期训练暴露约束的 7 天排课、重点轮换预测、目标变化复核和新版草案，尚无自动渐进的多周专项处方。
+尚未实现：ChatGPT 网页端插件的账号侧安装与远程连接、Coze 适配、HTTP/OpenAPI 传输；通用交付 ZIP 内含双平台本机引擎安装文件，但尚未完成 Windows 实机、DeepSeek Harness / WorkBuddy 客户端及全新机器验收，跨对话常驻仍需宿主配置；OAuth/OIDC 与官方 Garmin 商业 Push；邮件和移动端投递；Linux systemd 安装器；独立 Web/App；托管、多用户常驻服务。本地 MCP 适配器不等于 ChatGPT 插件已经安装。当前目标共创需要用户/对话宿主补充类型等字段；目标支持新增、替换、删除的预览与确认。计划支持近期训练暴露约束的 7 天排课、重点轮换预测、目标变化复核和新版草案，尚无自动渐进的多周专项处方。
 
 本仓库没有声称已经在某位用户的 Mac 上完成 Garmin 登录或真实后台安装验证。真实使用仍需用户亲自完成登录或 Key 授权、首次检查，并明确选择是否安装 `launchd`。
 
@@ -41,7 +51,7 @@ GPT/Codex、WorkBuddy、Coze 是平行的对话载体；佳明、高驰是平行
 
 能力入口与风险分级见 [ADR 0009](docs/adr/0009-host-neutral-capability-catalog.md)。Codex 桌面端可从 `get_capability_catalog` 和 `get_onboarding_status` 开始，不必先学习 CLI 命令。
 
-Trimate Agent 是项目常驻的产品对话入口。产品登记 17 个 Skill，均配有当前产品工具入口；仓库可构建 Codex 项目入口和通用 LLM 指令包；WorkBuddy 适配器保留在源码中，不是通用交付包的入口。跑姿视频分析需要本机额外安装视觉依赖和姿态模型。WorkBuddy 当前对话可读取通用包，跨对话常驻配置仍待客户端验收；Coze 适配和跨模型行为评测仍待实现。用法见 [Trimate Agent 与 Skill](docs/agent-skills.md)，设计决策见 [ADR 0012](docs/adr/0012-always-on-training-partner-entry.md)。
+Trimate Agent 是项目常驻的产品对话入口。产品登记 17 个 Skill，均配有当前产品工具入口；发布包可为 DeepSeek Harness / WorkBuddy 安装专用工作区、常驻入口、原生 Skill 和 MCP，详见 [双宿主部署](docs/deployment-codex-harness-workbuddy.md)。跑姿视频分析需要本机额外安装视觉依赖和姿态模型。WorkBuddy 当前对话可读取通用包，跨对话常驻配置仍待客户端验收；Coze 适配和跨模型行为评测仍待实现。用法见 [Trimate Agent 与 Skill](docs/agent-skills.md)，设计决策见 [ADR 0012](docs/adr/0012-always-on-training-partner-entry.md)。
 
 成长决策第一版可从对话中读取私有画像、预览并确认今天的训练方向、记录实际反馈；重复的个人反应只会产生候选适应，经用户确认后才改变低风险日的默认建议，不自动改写训练计划。边界见 [ADR 0011](docs/adr/0011-evidence-bound-growth-decisions.md)。
 
@@ -59,7 +69,7 @@ Garmin/设备先把数据上传到产品可访问的来源
 
 ## 安装与初始化
 
-面向朋友可从 [GitHub 预览发布页](https://github.com/haoqizhu1998/Trimate-Engine/releases/tag/V1.6.0)下载唯一的 `Trimate-V1.6.0.zip`，由 WorkBuddy 或支持附件的 GPT 对话识别入口并开始引导；本机数据连接与自动同步仍需宿主具备本机执行能力并由用户授权。包内的 Windows/Mac 安装文件及使用边界见 [普通用户交付](docs/workbuddy-consumer-install.md)。下面是源码开发安装步骤。
+面向朋友的 ZIP 见 [GitHub 发布页](https://github.com/haoqizhu1998/Trimate-Engine/releases)；当前源码可在本地构建 `Trimate-V1.19.0.zip`。由具备本机执行能力的 DeepSeek Harness、WorkBuddy 或 GPT/Codex 对话识别入口并开始引导；本机数据连接与自动同步仍需宿主具备本机执行能力并由用户授权。包内的 Windows/Mac 安装文件及使用边界见 [普通用户交付](docs/workbuddy-consumer-install.md)。下面是源码开发安装步骤。
 
 日报、周报和每日决策预览可展示夜间 HRV 的最近一晚与滚动对比；测量口径、样本要求和训练解释边界见 [HRV 方法](experience/docs/hrv-recovery-methodology.md)。
 
@@ -141,6 +151,8 @@ athlete-growth automation-uninstall-macos
 ```bash
 # 文件采集与主观状态
 athlete-growth import-file activities.csv
+athlete-growth import-file /path/to/suunto-activity.fit --source suunto
+athlete-growth import-file /path/to/apple_health_export.zip --source apple-health
 athlete-growth check-in --at 2026-10-26T08:00:00+08:00 \
   --fatigue 3 --soreness 2 --pain 0 --mood 8 --motivation 8 --rpe 5
 
@@ -180,6 +192,8 @@ PYTHONPATH=src python -m athlete_growth.interfaces.cli.main --help
 - [新手与模型宿主引导](docs/onboarding.md)
 - [技术架构](docs/architecture.md)
 - [能力地图](docs/capability-map.md)
+- [当前分工评审与 Skill / MCP 逐项明细](docs/skill-mcp-capability-inventory.md)
+- [方法、执行与统一工具契约](docs/adr/0015-method-execution-contract.md)
 - [路线图与交付状态](docs/roadmap.md)
 - [产品、研发过程与个人数据分离](docs/adr/0001-separate-product-process-and-personal-data.md)
 - [一般健康、安全与 AI 边界](docs/adr/0002-general-wellness-safety-and-ai-boundaries.md)

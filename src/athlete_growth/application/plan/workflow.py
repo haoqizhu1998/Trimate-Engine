@@ -23,10 +23,12 @@ from athlete_growth.application.plan.requested import requested_sessions_for_wee
 from athlete_growth.application.plan.service import TrainingPlanner
 from athlete_growth.application.preferences import current_training_preferences
 from athlete_growth.application.report import ReportService
+from athlete_growth.application.report.training_week import summarize_training_week
 from athlete_growth.domain.goals import Goal, GoalType, detect_conflicts
 from athlete_growth.domain.records import CanonicalRecord, JsonValue
 from athlete_growth.domain.safety import RiskLevel
 from athlete_growth.domain.training import PlannedSession, TrainingConstraints, TrainingPlan
+from athlete_growth.ports.activity_context import ActivityContextReader
 from athlete_growth.ports.planning import PlanningDraft, PlanningDraftRepository
 from athlete_growth.ports.repositories import CanonicalRecordRepository
 
@@ -106,12 +108,14 @@ class PlanningWorkflow:
         *,
         timezone_name: str = "UTC",
         clock: datetime | None = None,
+        context_reader: ActivityContextReader | None = None,
     ) -> None:
         self.athlete_id = athlete_id
         self.records = records
         self.drafts = drafts
         self.timezone = ZoneInfo(timezone_name)
         self.clock = clock
+        self.context_reader = context_reader
 
     def _now(self) -> datetime:
         return self.clock or datetime.now(UTC)
@@ -337,7 +341,7 @@ class PlanningWorkflow:
                     f"goal-{preview_id}",
                     self.athlete_id,
                     cast(GoalType, goal_type),
-                    title.strip(),
+                    cast(str, title).strip(),
                     cast(int, priority),
                     deadline,
                     target_metric,
@@ -1005,7 +1009,7 @@ class PlanningWorkflow:
         context = prior.data.get("planning_context")
         if not isinstance(context, dict) or not isinstance(context.get("constraints"), dict):
             raise ValueError("previous plan has no reusable constraints")
-        raw = context["constraints"]
+        raw = cast(dict[str, Any], context["constraints"])
         raw_availability = raw.get("available_minutes_by_weekday")
         if not isinstance(raw_availability, dict):
             raise ValueError("previous plan has no reusable constraints")
@@ -1250,6 +1254,7 @@ class PlanningWorkflow:
         context = prior.data.get("planning_context")
         if not isinstance(context, dict) or not isinstance(context.get("constraints"), dict):
             raise ValueError("previous plan has no reusable constraints")
+        context = cast(dict[str, Any], context)
         selected_goal_id = goal_id or str(prior.data.get("goal_id"))
         if self._goal_record(selected_goal_id) is None:
             raise ValueError("choose an active goal for replanning")
@@ -1257,6 +1262,8 @@ class PlanningWorkflow:
         cycle = prior.data.get("block_cycle")
         if selected_goal_id != prior.data.get("goal_id") or not isinstance(cycle, dict):
             cycle = None
+        else:
+            cycle = cast(dict[str, Any], cycle)
         if cycle is not None:
             if cycle.get("focus_source") == "confirmed_profile" and (
                 current_training_preferences(self.records, self.athlete_id)["record_id"]
@@ -1265,7 +1272,7 @@ class PlanningWorkflow:
                 raise ValueError("block preference changed; preview blocks again")
             anchor = date.fromisoformat(str(cycle["anchor_start_date"]))
             if start_date is None:
-                previous_index = int(prior.data.get("block_week_index", 0))
+                previous_index = int(str(prior.data.get("block_week_index", 0)))
                 proposed_date = anchor + timedelta(days=(previous_index + 1) * 7)
                 while proposed_date < today:
                     proposed_date += timedelta(days=7)
@@ -1279,6 +1286,7 @@ class PlanningWorkflow:
             raw = context.get("requested_constraints", context["constraints"])
         if not isinstance(raw, dict):
             raise ValueError("previous plan has no reusable constraints")
+        raw = cast(dict[str, Any], raw)
         raw_availability = raw.get("available_minutes_by_weekday")
         if not isinstance(raw_availability, dict):
             raise ValueError("previous plan has no reusable constraints")
@@ -1349,8 +1357,9 @@ class PlanningWorkflow:
             prior_summary.get("total_minutes") if isinstance(prior_summary, dict) else None
         )
         new_total = next_summary.get("total_minutes") if isinstance(next_summary, dict) else None
-        prior_minutes = int(prior_total) if prior_total is not None else None
+        prior_minutes = int(str(prior_total)) if prior_total is not None else None
         new_minutes = int(new_total) if new_total is not None else None
+        review = self.review_plan(plan_id)
         comparison = {
             "previous_plan_id": plan_id,
             "previous_goal_id": prior.data.get("goal_id"),
@@ -1358,13 +1367,12 @@ class PlanningWorkflow:
             "minutes_change": new_minutes - prior_minutes
             if prior_minutes is not None and new_minutes is not None
             else None,
-            "reason": self.review_plan(plan_id)["reasons"],
+            "reason": review["reasons"],
             "execution_feedback": execution_feedback,
+            "training_execution": review["training_execution"],
             "response_constraint": response_constraint,
             "block_focus_change": {
-                "from": prior.data.get("planning_context", {})
-                .get("constraints", {})
-                .get("focus_sport"),
+                "from": context["constraints"].get("focus_sport"),
                 "to": selected_focus,
             }
             if cycle is not None
@@ -1426,20 +1434,23 @@ class PlanningWorkflow:
         if not isinstance(context, dict):
             reasons.append("plan lacks a goal and data revision snapshot")
         else:
-            prior_goal_ids = {str(item) for item in context.get("active_goal_record_ids", [])}
+            raw_goal_ids = context.get("active_goal_record_ids")
+            prior_goal_ids = {
+                str(item) for item in raw_goal_ids
+            } if isinstance(raw_goal_ids, list) else set()
             if prior_goal_ids != {item.record_id for item in active_goals}:
                 reasons.append("active goals changed")
+            requested_constraints = context.get("requested_constraints")
             if context.get("preference_source") == "confirmed_profile" or (
-                isinstance(context.get("requested_constraints"), dict)
-                and context["requested_constraints"].get("use_saved_preferences", True)
+                isinstance(requested_constraints, dict)
+                and requested_constraints.get("use_saved_preferences", True)
             ):
                 current_preference = current_training_preferences(self.records, self.athlete_id)
                 if context.get("preference_record_id") != current_preference["record_id"]:
                     reasons.append("confirmed training preferences changed")
+            current_goal = self._goal_record(str(record.data.get("goal_id")))
             if context.get("goal_record_id") != (
-                self._goal_record(str(record.data.get("goal_id"))).record_id
-                if self._goal_record(str(record.data.get("goal_id")))
-                else None
+                current_goal.record_id if current_goal is not None else None
             ):
                 reasons.append("primary goal changed")
         new_evidence = [
@@ -1459,7 +1470,7 @@ class PlanningWorkflow:
             str(item.data["activity_id"])
             for item in confirmed_executions if item.data.get("activity_id")
         }
-        planned_by_day: dict[str, list[dict[str, object]]] = {}
+        planned_by_day: dict[str, list[dict[str, JsonValue]]] = {}
         sessions_value = record.data.get("sessions")
         for session in sessions_value if isinstance(sessions_value, list) else []:
             if isinstance(session, dict):
@@ -1469,6 +1480,15 @@ class PlanningWorkflow:
         )
         plan_start = (
             date.fromisoformat(str(plan_start_text)) if plan_start_text is not None else None
+        )
+        training_execution = (
+            summarize_training_week(
+                self.athlete_id, self.records,
+                end_date=plan_start + timedelta(days=6),
+                timezone_name=self.timezone.key, plan=record,
+                context_reader=self.context_reader, now=self._now(),
+            )
+            if plan_start is not None else None
         )
         activities_by_day: dict[str, list[CanonicalRecord]] = {}
         for item in new_evidence:
@@ -1532,7 +1552,7 @@ class PlanningWorkflow:
             try:
                 anchor = date.fromisoformat(str(cycle["anchor_start_date"]))
                 following = anchor + timedelta(
-                    days=(int(record.data.get("block_week_index", 0)) + 1) * 7
+                    days=(int(str(record.data.get("block_week_index", 0))) + 1) * 7
                 )
                 if self._now().astimezone(self.timezone).date() >= following:
                     reasons.append("next focus block is due")
@@ -1561,6 +1581,7 @@ class PlanningWorkflow:
                 }
                 for item in confirmed_executions
             ],
+            "training_execution": training_execution,
             "ambiguous_activity_days": ambiguous_activity_days,
             "suggested_active_goal_ids": sorted(current_goal_ids),
             "next_step": "preview and confirm a revised plan before replacing the schedule"

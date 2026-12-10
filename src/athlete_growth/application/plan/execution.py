@@ -285,7 +285,7 @@ class PlanExecutionService:
         record = CanonicalRecord.create(
             athlete_id=self.athlete_id,
             kind=self._kind(str(proposed["plan_id"]), str(proposed["session_id"])),
-            occurred_at=datetime.now(UTC),
+            occurred_at=self.now,
             data={**proposed, "confirmed_preview_hash": preview_hash},
             supersedes_id=prior,
         )
