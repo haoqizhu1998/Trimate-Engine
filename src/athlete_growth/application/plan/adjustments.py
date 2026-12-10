@@ -125,7 +125,8 @@ def adjust_upcoming_session(
         "before": _session_view(current),
         "after": _session_view(changed) if changed is not None else None,
         "weekly_minutes_change": (
-            (changed.duration_min if changed else 0) - current.duration_min
+            (changed.duration_min if changed and changed.duration_min is not None else 0)
+            - current.duration_min
             if current.duration_min is not None and
             (changed is None or changed.duration_min is not None)
             else None

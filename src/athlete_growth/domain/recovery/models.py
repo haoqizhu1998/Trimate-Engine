@@ -29,8 +29,9 @@ class InjuryStatus:
 @dataclass(frozen=True, slots=True)
 class ReturnToTrainingPlan:
     stage: ReturnStage
-    allowed_load_pct: int
+    allowed_load_pct: int | None
     actions: tuple[str, ...]
     red_flags: tuple[str, ...]
     requires_professional_review: bool
     disclaimer: str
+    evidence_gaps: tuple[str, ...] = ()

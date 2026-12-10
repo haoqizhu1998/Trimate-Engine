@@ -18,7 +18,7 @@ class AgentBundleTests(unittest.TestCase):
             old.write_text("{}", encoding="utf-8")
             output = bundle.build_bundle(Path(tmp) / "out")
             metadata = json.loads((output / "bundle.json").read_text(encoding="utf-8"))
-            self.assertEqual(metadata["capability_version"], "1.19")
+            self.assertEqual(metadata["capability_version"], "1.26")
             self.assertEqual(
                 len(metadata["skills"]), len(manifest["skills"]),
             )
@@ -37,6 +37,10 @@ class AgentBundleTests(unittest.TestCase):
             self.assertTrue((codex / "experience" / "host-contract.md").is_file())
             docs = codex / "experience" / "docs"
             self.assertTrue((docs / "endurance-training-methodology.md").is_file())
+            self.assertTrue((docs / "training-analysis-output-v3.md").is_file())
+            self.assertTrue((docs / "race-execution-methodology.md").is_file())
+            self.assertTrue((docs / "return-to-training-methodology.md").is_file())
+            self.assertTrue((docs / "fueling-methodology.md").is_file())
             for skill in manifest["skills"]:
                 name = skill["id"]
                 self.assertTrue(
@@ -77,7 +81,7 @@ class AgentBundleTests(unittest.TestCase):
                     "id": "athlete-training-partner",
                     "version": "0.1.0",
                     "source": "agent.md",
-                    "minimum_capability_version": "1.19",
+                    "minimum_capability_version": "1.26",
                 },
                 "skills": [
                     {

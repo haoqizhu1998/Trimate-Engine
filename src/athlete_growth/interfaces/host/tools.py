@@ -6,10 +6,11 @@ import re
 import sys
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from athlete_growth.adapters.coros import CorosConnector
+from athlete_growth.adapters.device_sources import device_source
 from athlete_growth.adapters.garmin_cn import GarminCnConnector
 from athlete_growth.adapters.garmin_cn.connector import (
     activity_detail_coverage,
@@ -25,6 +26,8 @@ from athlete_growth.adapters.storage import (
     SQLiteRecordStore,
     VaultLayout,
 )
+from athlete_growth.adapters.storage.device_queries import SQLiteDeviceQueryWriter
+from athlete_growth.adapters.zepp_bridge import ZeppBridgeConnector
 from athlete_growth.application.automation import (
     AutomaticTrainingLoop,
     NotificationMode,
@@ -32,9 +35,10 @@ from athlete_growth.application.automation import (
     SyncSubscription,
     UserNotification,
 )
+from athlete_growth.application.ingest.query import ON_DEMAND_SOURCES, DeviceQueryService
 
 DEFAULT_SOURCE = "garmin-cn"
-SUPPORTED_SOURCES = frozenset({DEFAULT_SOURCE, "garmin-global", "coros"})
+SUPPORTED_SOURCES = frozenset({DEFAULT_SOURCE, "garmin-global", "coros", "zepp"})
 DEFAULT_INTERVAL_MINUTES = 30
 DEFAULT_LOOKBACK_DAYS = 3
 DEFAULT_NOTIFICATION_MODE = NotificationMode.ACTIONABLE_DIGEST
@@ -196,6 +200,42 @@ def automation_status(
     }
 
 
+def query_device_source(
+    data_home: str | Path, *, source: str, start: date, end: date,
+) -> dict[str, object]:
+    """Compose the same application use case for MCP and CLI."""
+    runtime = HostRuntime.load(data_home)
+    writer = SQLiteDeviceQueryWriter(
+        athlete_id=runtime.athlete_id, store=runtime.records,
+        raw_dir=runtime.layout.raw, timezone_name=runtime.timezone_name,
+    )
+    return DeviceQueryService(
+        connector_factory=lambda selected: device_source(
+            selected, home=runtime.home, timezone_name=runtime.timezone_name
+        ),
+        writer=writer,
+    ).query(source=source, start=start, end=end)
+
+
+def device_connection_status(data_home: str | Path) -> dict[str, object]:
+    runtime = HostRuntime.load(data_home)
+    queries = SQLiteDeviceQueryWriter(
+        athlete_id=runtime.athlete_id, store=runtime.records,
+        raw_dir=runtime.layout.raw, timezone_name=runtime.timezone_name,
+    ).statuses()
+    background = automation_status(data_home)
+    return {
+        "authorization_status": "not_checked; cached query results only",
+        "on_demand": [
+            {"source": source, "last_query": queries.get(source),
+             "setup_status": "query_attempted" if source in queries else "not_verified"}
+            for source in sorted(ON_DEMAND_SOURCES)
+        ],
+        "background_policies": background["policies"],
+        "note": "On-demand ingestion does not enable background sync or generate notifications.",
+    }
+
+
 def run_automation_once(
     data_home: str | Path,
     *,
@@ -227,6 +267,7 @@ def run_automation_once(
             DEFAULT_SOURCE: garmin_connector,
             "garmin-global": global_connector,
             "coros": CorosConnector(home=runtime.home),
+            "zepp": ZeppBridgeConnector(timezone_name=runtime.timezone_name),
         },
         raw_root=runtime.layout.raw,
         raw_directory_for_athlete=lambda athlete_id: (

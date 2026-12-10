@@ -105,7 +105,7 @@ class CalibrationExecutionTests(unittest.TestCase):
             data={"sport": "running", "duration_min": 30, "distance_m": 6000},
         )
         self.records.save(activity)
-        service = PlanExecutionService("a1", self.records, timezone_name="UTC")
+        service = PlanExecutionService("a1", self.records, timezone_name="UTC", now=self.now)
         suggested = service.list(plan_id)["pending_reviews"]
         self.assertEqual(suggested[0]["match_state"], "suggested")
         self.assertEqual(suggested[0]["activity_candidates"][0]["activity_id"], activity.record_id)
@@ -142,7 +142,7 @@ class CalibrationExecutionTests(unittest.TestCase):
         ]
         for activity in activities:
             self.records.save(activity)
-        service = PlanExecutionService("a1", self.records, timezone_name="UTC")
+        service = PlanExecutionService("a1", self.records, timezone_name="UTC", now=self.now)
         pending = service.list(plan_id)["pending_reviews"]
         self.assertEqual(pending[0]["match_state"], "ambiguous")
         self.assertEqual(len(pending[0]["activity_candidates"]), 2)

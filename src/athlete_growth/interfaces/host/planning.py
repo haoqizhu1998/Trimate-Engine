@@ -12,6 +12,7 @@ from athlete_growth.adapters.storage import (
     SQLiteRecordStore,
     VaultLayout,
 )
+from athlete_growth.adapters.stored_fit_context import StoredFitContextReader
 from athlete_growth.application.plan.workflow import PlanningWorkflow
 from athlete_growth.domain.training import TrainingConstraints
 
@@ -34,6 +35,7 @@ def _workflow(data_home: str | Path) -> PlanningWorkflow:
         records,
         drafts,
         timezone_name=profile.timezone_name,
+        context_reader=StoredFitContextReader(VaultLayout(home, athlete_id).raw),
     )
 
 

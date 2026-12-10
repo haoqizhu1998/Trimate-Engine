@@ -5,9 +5,9 @@ from __future__ import annotations
 from datetime import datetime
 from math import sqrt
 
-from athlete_growth.adapters.storage.sqlite_records import SQLiteRecordStore
 from athlete_growth.domain.growth import ResponseInsight
 from athlete_growth.domain.records import CanonicalRecord
+from athlete_growth.ports.repositories import CanonicalRecordRepository
 
 
 class PersonalResponseLearner:
@@ -48,7 +48,7 @@ class PersonalResponseLearner:
         accepted: bool,
         outcome: str | None,
         recorded_at: datetime,
-        store: SQLiteRecordStore,
+        store: CanonicalRecordRepository,
     ) -> CanonicalRecord:
         record = CanonicalRecord.create(
             athlete_id=athlete_id,

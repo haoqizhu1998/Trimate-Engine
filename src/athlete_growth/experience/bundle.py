@@ -8,7 +8,7 @@ import re
 import shutil
 from pathlib import Path
 
-from athlete_growth.interfaces.host.catalog import CAPABILITY_VERSION
+from athlete_growth.interfaces.host.catalog import CAPABILITIES, CAPABILITY_VERSION
 from athlete_growth.interfaces.mcp.server import tool_catalog
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -27,7 +27,7 @@ def _source_file(relative: str) -> Path:
     return path
 
 
-def _skill_body(path: Path, expected_name: str) -> str:
+def _skill_body(path: Path, expected_name: str, expected_version: str | None = None) -> str:
     content = path.read_text(encoding="utf-8")
     parts = content.split("---\n", 2)
     if len(parts) != 3 or parts[0] != "":
@@ -35,6 +35,9 @@ def _skill_body(path: Path, expected_name: str) -> str:
     frontmatter = parts[1]
     if f"name: {expected_name}\n" not in frontmatter or "description: " not in frontmatter:
         raise ValueError(f"invalid Skill identity: {expected_name}")
+    declared = re.search(r'^\s+version:\s*["\']?([0-9.]+)', frontmatter, re.MULTILINE)
+    if declared and expected_version is not None and declared[1] != expected_version:
+        raise ValueError(f"skill {expected_name} version differs from manifest")
     return parts[2].strip() + "\n"
 
 
@@ -56,6 +59,13 @@ def load_manifest() -> dict[str, object]:
     if not isinstance(source, str) or not _source_file(source).read_text(encoding="utf-8").strip():
         raise ValueError("missing agent source")
     available = {str(tool["name"]) for tool in tool_catalog()}
+    catalogued: set[str] = set()
+    for domain in CAPABILITIES:
+        names = domain["tools"]
+        assert isinstance(names, list)
+        catalogued.update(str(name) for name in names)
+    if available != catalogued:
+        raise ValueError("capability directory and tool registry differ")
     ids: set[str] = set()
     for skill in skills:
         if not isinstance(skill, dict):
@@ -79,13 +89,13 @@ def load_manifest() -> dict[str, object]:
         ):
             raise ValueError("invalid or duplicate skill metadata")
         ids.add(skill_id)
-        body = _skill_body(_source_file(source), skill_id)
+        body = _skill_body(_source_file(source), skill_id, version)
         missing = set(required) - available
         if missing:
             raise ValueError(f"skill {skill_id} requires unavailable tools: {sorted(missing)}")
         tool_prefixes = (
             "get_", "list_", "preview_", "confirm_", "propose_",
-            "assess_", "analyze_", "run_", "mark_",
+            "assess_", "analyze_", "run_", "mark_", "query_", "start_", "record_", "revoke_",
         )
         mentioned = {
             name
@@ -157,6 +167,12 @@ def build_bundle(output: Path) -> Path:
         agent_text + "\n\n## 场景方法\n\n" + "\n".join(generic_routes) + "\n",
         encoding="utf-8",
     )
+    contract = json.dumps(
+        {"capability_version": CAPABILITY_VERSION, "tools": tool_catalog()},
+        ensure_ascii=False, indent=2,
+    ) + "\n"
+    for target in (generic, codex_experience):
+        (target / "tool-catalog.json").write_text(contract, encoding="utf-8")
     (output / "bundle.json").write_text(
         json.dumps(
             {

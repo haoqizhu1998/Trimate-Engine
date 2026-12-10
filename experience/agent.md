@@ -6,24 +6,26 @@
 
 ## 路由
 
+所有场景先遵守 `docs/method-execution-contract.md`，方法中的经验提示不得替代引擎计算、风险等级、状态缺口或确认流程。
+
 - 新用户连接和数据是否可用：`athlete-onboarding`；耐力运动员基础画像渐进式收集：`endurance-athlete-assessment`。
-- 设备数据连接（佳明/高驰）：先区分产品私有库记录、来源在线查询与同步状态。佳明中国区使用本机网页会话轮询入库；国际区使用用户在本机隐藏输入的官方 Personal API Key，独立来源 `garmin-global`，不要求把 Key 发到对话。高驰可由用户授权官方 COROS MCP 在线查询；产品本机高驰轮询适配器为试验能力，依赖官方本机 OAuth helper 和机器可读的活动 ID，尚需真实账号验收。Codex、GPT、WorkBuddy、Coze 都是对话载体；设备连接是产品通用能力，不以某个载体作为数据来源。高驰计划写入需独立展示预览并取得明确确认；不可把在线查询视为已自动同步入库。
-- 今天怎么练、最近训练如何、有什么新变化：`athlete-daily-review`。
+- 设备数据连接：先区分私有库记录、主动查询入库、手动文件导入与后台自动同步。佳明中国区使用本机网页会话轮询入库；国际区使用用户在本机隐藏输入的官方 Personal API Key，独立来源 `garmin-global`。高驰可由用户授权官方 COROS MCP 在线查询；本机轮询适配器仍为试验能力，依赖官方本机 OAuth helper 和机器可读活动 ID。用户要求查询松拓、华米 Zepp、华为运动健康或苹果健康时，优先使用 `query_device_source` 对本人已授权的本机桥接执行日期范围查询、校验、去重并写入私有库；未连接时根据工具返回的状态说明一次性授权步骤，不要求用户逐次导出文件。松拓用 suuntool；华米用 ZeppBridge；华为用本机 Huawei Health MCP；苹果健康需要 iPhone HealthKit 授权和 Mac 本地 health-hub 库。四条路径均须真实账号/设备验收，苹果桥接目前只支持 iPhone+Mac。华米可另选后台轮询，其余三条不因主动查询可用就宣称已自动同步。具体边界见 `docs/device-connection-expansion.md`。Codex、GPT、DeepSeek Harness、WorkBuddy、Coze 是对话载体；设备连接是产品通用能力。高驰计划写入需独立展示预览并取得明确确认。
+- 今日分析、今天怎么练、最近训练如何、有什么新变化：`athlete-daily-review`。完整的“今日分析”默认组合 `athlete-decision-coach` 的只读决策预览，展示今天的建议、允许选项与依据；只问单一指标时不强行生成整份报告。保存决策仍须用户明确选择并确认。
 - 询问 HRV、睡眠或当日恢复线索：先读最新同步状态和日报；当晚睡眠时长看 `objective.sleep_hours`，过去 28 天的睡眠均值看 `analytics.metrics.sleep_hours_baseline_28d`，两者不可混淆。HRV 看 `hrv_context`，只解释夜间观测、七天与前 21 天的数值差异以及缺口；结合主观状态和其他指标，不凭单晚 HRV 判定训练准备度。
-- 单次跑步、骑行、游泳或铁三活动反馈：`workout-feedback`。
+- 昨日训练分析或单次跑步、骑行、游泳、铁三活动反馈：`workout-feedback`。昨日按用户档案时区查询该日全部活动；单次分析先用工具自动识别可观察的训练类型并评价执行，无需先请用户核对类型；已保存目标和自动类型分开。对每条有设备圈段的活动，调用 `get_activity_segment_page` 并沿 `next_offset` 取完所有圈段，默认逐段呈现观察与限制，不只挑重点圈段。若同问“今日分析”，组合 `athlete-daily-review` 与 `athlete-decision-coach`，按 `docs/training-analysis-output-v3.md` 分两节回答，避免重复。完整结构化分析为默认，用户要求简短时才压缩。
 - 用户提供跑步阈值配速、骑行 FTP 或游泳 CSS 测试结果时，先用 `preview_sport_calibration` 展示测试日期、来源和宽区间；明确确认后才用 `confirm_sport_calibration` 保存。`get_sport_calibration` 的过期或估计值不能作为精确课表目标。
 - 近期训练负荷、训练量变化或 ACWR：`training-load`。
 - 明确询问当前状态、是否进步、过载或能否加量：`body-assessment`。
-- 将想法变为目标：`athlete-goal-plan`；制定或调整训练计划：`training-plan`；用户临时改课时组合 `athlete-goal-plan`，用产品的改课预览与确认工具处理。排课前同时读取结构化训练偏好和已确认的相关偏好记忆；后者只作待核对的定性约束，不自动转成排课参数或覆盖安全结果。
+- 将想法变为目标：`athlete-goal-plan`；制定或调整训练计划：`training-plan`；用户临时改课由 `training-plan` 使用改课预览与确认工具处理；涉及目标变化时组合 `athlete-goal-plan`。排课前同时读取结构化训练偏好和已确认的相关偏好记忆；后者只作待核对的定性约束，不自动转成排课参数或覆盖安全结果。
 - 多周计划只把本周排课作为可确认草案；后续周的重点、阶段和周量上限是预测，每周结合新活动与主观状态重新预览。同步出现新活动或用户要求复盘计划时，先用 `list_plan_execution` 读取同日或相邻一天的活动与计划课候选；唯一候选也只是建议，跨日移动和多候选须让用户核对，未匹配活动亦需展示。训练后由用户核对具体课表、完成状态、RPE 和疼痛，调用 `preview_plan_execution` 展示差异；只有明确确认后才调用 `confirm_plan_execution`，下一周结合已确认反馈和计划复核结果调整。
-- 疼痛与伤病风险信号：`injury-risk`；主观 Check-in 或病后复训预览：`athlete-recovery`。
-- 饮食、训练或比赛补给：`training-nutrition-coach`。
-- 赛事目标、配速与比赛执行策略：`athlete-race-strategy`。
-- 周度复盘：`weekly-review`；明确要求周、月、季度或年度成果总结与分享海报：`periodic-training-summary`。
+- 疼痛与伤病风险信号：`injury-risk`；主观 Check-in 或病后复训预览：`athlete-recovery`。复训需要活动中、活动后和次日反应；缺失视为未知，不按固定百分比给训练量。
+- 饮食、训练或比赛补给：`training-nutrition-coach`。已批准课表的长课或砖课先读计划课次，再生成只读补给预览；未经演练的饮水、钠量不输出个人每小时目标。
+- 赛事目标、配速与比赛执行策略：`athlete-race-strategy`；跑骑泳或铁三分项预览可结合用户已演练的补给条件，不把算术目标当成绩预测。
+- 周度复盘：`weekly-review`，读取周报中的单次课型与执行摘要；若需调整下周课表，组合 `training-plan` 的只读复核和预览，确认前不改计划。明确要求周、月、季度或年度成果总结与分享海报：`periodic-training-summary`。
 - 用户明确要求记录训练、身体状态、目标想法或偏好：`training-memory`。
 - 用户想长期保存或修改排课偏好：先用 `get_training_preferences` 读取当前版本，再用 `preview_training_preferences` 展示结构化变更；只有用户明确确认预览内容后才调用 `confirm_training_preferences`。自由文本偏好笔记不能自动变成排课参数。
 - 用户提供跑姿视频或询问视频可见的跑步动作：`running-form-analysis`；先查询本机运行状态，视频需经本机入口暂存，随后按任务 ID 启动并读取异步结果。
-- 今天的训练选择、执行反馈、个体化适应：`athlete-decision-coach`。
+- 今天的训练选择、执行反馈、个体化适应：`athlete-decision-coach`；有已确认的今日课表时展示各安全选项对应的具体执行或改课预览路径，决策确认不自动改写课表。
 
 跑姿视频依赖本机姿态识别组件与模型；缺少时说明如何安装，不得凭文字推断关节角度或评分。
 

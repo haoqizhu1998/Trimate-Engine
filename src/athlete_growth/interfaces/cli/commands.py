@@ -13,6 +13,7 @@ from typing import Any, cast
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from athlete_growth.adapters.apple_health_hub import configure_health_hub
 from athlete_growth.adapters.coros import (
     CorosConnector,
     CorosHelperGateway,
@@ -34,6 +35,7 @@ from athlete_growth.adapters.storage import (
     VaultLayout,
 )
 from athlete_growth.adapters.workbuddy_config import configure_workbuddy, unconfigure_workbuddy
+from athlete_growth.adapters.zepp_bridge import ZeppBridgeConnector
 from athlete_growth.application.ai import ModelConsent, ModelRouter, RoutingPolicy
 from athlete_growth.application.check_in import CheckInService
 from athlete_growth.application.data_quality import inspect_records
@@ -94,6 +96,31 @@ def execute(args) -> dict[str, object]:
         return unconfigure_workbuddy()
     if args.command == "mcp-reload":
         return reload_codex_mcp(socket_path=args.socket)
+    if args.command in {"host-configure", "host-check", "host-unconfigure"}:
+        from athlete_growth.adapters.host_install import configure_host
+        from athlete_growth.adapters.host_install.check import check_host
+        from athlete_growth.adapters.host_install.service import unconfigure_host
+        if args.command == "host-unconfigure":
+            return unconfigure_host(
+                host=args.host, data_home=home, dsh_home=args.dsh_home,
+                dsh_profile=args.dsh_profile, user_home=args.host_home,
+            )
+        operation = configure_host if args.command == "host-configure" else check_host
+        return operation(
+            host=args.host, data_home=home, workspace=args.workspace,
+            dsh_home=args.dsh_home, dsh_profile=args.dsh_profile, user_home=args.host_home,
+        )
+    if args.command == "runtime-status":
+        from athlete_growth.interfaces.host.runtime_status import runtime_status
+        return runtime_status()
+    if args.command == "device-status":
+        return host_tools.device_connection_status(home)
+    if args.command == "device-query":
+        return host_tools.query_device_source(
+            home, source=args.source, start=args.start, end=args.end
+        )
+    if args.command == "apple-health-hub-connect":
+        return configure_health_hub(home, args.database)
     if args.command == "running-form-stage":
         return running_form_host.stage_video(home, args.path, note=args.note)
     if args.command == "running-form-install-model":
@@ -136,7 +163,7 @@ def execute(args) -> dict[str, object]:
         return host_tools.notification_read(home, args.notification_id)
     runtime = Runtime.load(home)
     if args.command == "import-file":
-        batch = FileDataSource().read(args.path)
+        batch = FileDataSource().read(args.path, source=args.source)
         result = IngestionService(
             athlete_id=runtime.athlete_id,
             store=runtime.store,
@@ -146,22 +173,23 @@ def execute(args) -> dict[str, object]:
     if args.command == "sync":
         if not 1 <= args.chunk_days <= 28:
             raise ValueError("chunk days must be between 1 and 28")
-        if args.source == "coros":
+        if args.source in {"coros", "zepp"}:
             if args.backfill_existing:
-                raise ValueError("COROS detail backfill uses an explicit date range")
+                raise ValueError("This source requires an explicit date range")
             if args.start is None or args.end is None:
-                raise ValueError("COROS sync requires --start and --end")
+                raise ValueError("Sync requires --start and --end")
             result = IngestionService(
                 athlete_id=runtime.athlete_id,
                 store=runtime.store,
                 raw_dir=runtime.layout.raw,
                 timezone_name=runtime.timezone_name,
             ).sync_chunked(
-                CorosConnector(home=home),
+                CorosConnector(home=home) if args.source == "coros" else
+                ZeppBridgeConnector(timezone_name=runtime.timezone_name),
                 SyncWindow(args.start, args.end),
                 chunk_days=args.chunk_days,
             )
-            return {"source": "coros", "start": args.start.isoformat(),
+            return {"source": args.source, "start": args.start.isoformat(),
                     "end": args.end.isoformat(), **asdict(result)}
         activity_records = runtime.store.list_current(runtime.athlete_id, kind="activity")
         source = args.source
@@ -428,6 +456,8 @@ def execute(args) -> dict[str, object]:
             swelling=args.swelling,
             normal_daily_function=args.normal_daily_function,
             stable_days=args.stable_days,
+            worsened_during_or_after=args.worsened_during_or_after,
+            pain_next_day=args.pain_next_day,
         )
         runtime.store.save(
             CanonicalRecord.create(
@@ -444,6 +474,8 @@ def execute(args) -> dict[str, object]:
             tuple(args.preference or ()),
             tuple(args.allergy or ()),
             args.sweat_rate,
+            args.rehearsed_fluid_ml_per_hour,
+            args.rehearsed_sodium_mg_per_hour,
         )
         context = FuelingContext(args.duration_min, args.intensity, args.race, args.temperature)
         plan = NutritionPlanner().plan(profile, context)

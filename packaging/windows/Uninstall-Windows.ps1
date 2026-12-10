@@ -5,7 +5,8 @@ if ($answer -notmatch '^[yY]$') { exit 0 }
 $cli = Join-Path $app 'venv\Scripts\athlete-growth.exe'
 if (Test-Path -LiteralPath $cli) {
   & $cli automation-uninstall-windows
-  & $cli workbuddy-unconfigure
+  & $cli host-unconfigure --host workbuddy
+  & $cli host-unconfigure --host deepseek-harness
 }
 if (Test-Path -LiteralPath $app) {
   Remove-Item -LiteralPath $app -Recurse -Force

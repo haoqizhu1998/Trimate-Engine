@@ -5,10 +5,13 @@ from __future__ import annotations
 import math
 from datetime import UTC, date, datetime, time, timedelta
 from statistics import median
+from typing import cast
 from zoneinfo import ZoneInfo
 
 from athlete_growth.application.analyze.load import comparable_load_window
+from athlete_growth.application.performance.session_type import analyze_type_and_execution
 from athlete_growth.domain.records import CanonicalRecord, JsonValue
+from athlete_growth.ports.activity_context import ActivityContextReader
 from athlete_growth.ports.repositories import CanonicalRecordRepository
 
 SPORTS = ("running", "cycling", "swimming", "triathlon")
@@ -31,6 +34,9 @@ _ALIASES = {
     "open_water_swimming": "swimming",
     "triathlon": "triathlon",
     "multisport": "triathlon",
+    "brick": "triathlon",
+    "brick_workout": "triathlon",
+    "bike_run_brick": "triathlon",
 }
 _SAFE_METRICS = (
     "name",
@@ -43,9 +49,49 @@ _SAFE_METRICS = (
     "avg_power_w",
     "avg_cadence_rpm",
     "elevation_gain_m",
+    "avg_temperature_c",
     "training_load",
 )
 _MAX_LAPS = 200
+
+_REPORT_VARIANTS = {
+    "trail_running": "running",
+    "road_running": "running",
+    "treadmill_running": "running",
+    "road_biking": "outdoor_cycling",
+    "road_cycling": "outdoor_cycling",
+    "mountain_biking": "outdoor_cycling",
+    "indoor_cycling": "indoor_cycling",
+    "virtual_ride": "indoor_cycling",
+    "lap_swimming": "pool_swimming",
+    "open_water_swimming": "open_water_swimming",
+    "triathlon": "triathlon",
+    "multisport": "triathlon",
+    "brick": "brick",
+    "brick_workout": "brick",
+    "bike_run_brick": "brick",
+}
+
+_UNANALYZED_BY_VARIANT = {
+    "running": ("GAP", "EF", "Pa:Hr", "rTSS", "running_dynamics"),
+    "cycling": ("NP", "IF", "VI", "TSS", "Pw:Hr"),
+    "outdoor_cycling": ("NP", "IF", "VI", "TSS", "Pw:Hr"),
+    "indoor_cycling": ("NP", "IF", "TSS", "Pw:Hr", "ERG_execution"),
+    "swimming": ("SWOLF", "stroke_metrics", "CSS_comparison", "sTSS"),
+    "pool_swimming": ("SWOLF", "stroke_metrics", "CSS_comparison", "sTSS"),
+    "open_water_swimming": ("navigation_loss", "stroke_metrics", "sTSS"),
+    "triathlon": ("leg_splits", "T1_T2", "cross_sport_load"),
+    "brick": ("linked_bike_run_legs", "T2", "transition_response"),
+}
+
+_REPORT_SECTION_ORDER = (
+    "training_summary",
+    "body_state",
+    "current_training_goal",
+    "detailed_data_analysis",
+    "cause_analysis",
+    "future_recommendations",
+)
 
 
 def normalize_sport(raw: object) -> str:
@@ -60,6 +106,14 @@ def _number(data: dict[str, JsonValue], key: str) -> float | None:
         return None
     value = float(value)
     return value if math.isfinite(value) and value >= 0 else None
+
+
+def _temperature(data: dict[str, JsonValue], key: str) -> float | None:
+    value = data.get(key)
+    if isinstance(value, bool) or not isinstance(value, (float, int)):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) and -40 <= number <= 70 else None
 
 
 def _performance_metrics(
@@ -84,7 +138,7 @@ def _safe_activity_metrics(data: dict[str, JsonValue]) -> dict[str, JsonValue]:
             if isinstance(value, str):
                 metrics[key] = value[:200]
         else:
-            number = _number(data, key)
+            number = _temperature(data, key) if key == "avg_temperature_c" else _number(data, key)
             if number is not None:
                 metrics[key] = number
     return metrics
@@ -100,11 +154,13 @@ class EndurancePerformanceService:
         *,
         timezone_name: str = "UTC",
         now: datetime | None = None,
+        context_reader: ActivityContextReader | None = None,
     ) -> None:
         self.athlete_id = athlete_id
         self.records = records
         self.timezone = ZoneInfo(timezone_name)
         self.now = now or datetime.now(UTC)
+        self.context_reader = context_reader
 
     def _current(self, kind: str, record_id: str) -> CanonicalRecord:
         selected = next(
@@ -119,20 +175,37 @@ class EndurancePerformanceService:
             raise ValueError(f"current {kind} record not found")
         return selected
 
-    def get_activity_detail(self, record_id: str) -> dict[str, object]:
+    def get_activity_detail(
+        self, record_id: str, *, _include_analysis_windows: bool = False
+    ) -> dict[str, object]:
         record = self._current("activity", record_id)
         sport = normalize_sport(record.data.get("sport"))
         metrics = _safe_activity_metrics(record.data)
         laps = self._laps(record)
+        raw_laps = record.data.get("laps")
+        total_recorded_laps = len(raw_laps) if isinstance(raw_laps, list) else 0
+        source_reported_laps = self._raw_lap_count(record)
+        environment = self._environment_context(
+            record, include_analysis_windows=_include_analysis_windows
+        )
+        analysis_windows = environment.pop("_analysis_windows", [])
         gaps = self._gaps(sport, record, laps)
-        return {
+        if source_reported_laps > total_recorded_laps:
+            gaps.append("stored device laps are incomplete; re-sync or re-import the source")
+        detail = {
             "record_id": record.record_id,
             "occurred_at": record.occurred_at.isoformat(),
             "sport": sport,
             "source_sport": metrics.get("sport"),
             "metrics": metrics,
             "laps": laps,
-            "laps_truncated": self._raw_lap_count(record) > _MAX_LAPS,
+            "total_recorded_laps": total_recorded_laps,
+            "source_reported_lap_count": source_reported_laps,
+            "stored_laps_incomplete": source_reported_laps > total_recorded_laps,
+            "environment_context": environment,
+            "laps_truncated": (
+                total_recorded_laps > _MAX_LAPS or source_reported_laps > total_recorded_laps
+            ),
             "detail_sync": {
                 "status": record.data.get("detail_status", "summary_only"),
                 "missing_sections": record.data.get("detail_missing_sections", []),
@@ -145,10 +218,15 @@ class EndurancePerformanceService:
             "source_count": len(record.evidence),
             "data_gaps": gaps,
         }
+        if _include_analysis_windows:
+            detail["_analysis_windows"] = analysis_windows
+        return detail
 
     def analyze_session(self, record_id: str) -> dict[str, object]:
         record = self._current("activity", record_id)
-        detail = self.get_activity_detail(record_id)
+        detail = self.get_activity_detail(record_id, _include_analysis_windows=True)
+        analysis_windows = detail.pop("_analysis_windows", [])
+        assert isinstance(analysis_windows, list)
         metrics = detail["metrics"]
         assert isinstance(metrics, dict)
         sport = str(detail["sport"])
@@ -164,6 +242,9 @@ class EndurancePerformanceService:
                 "distance_m": lap.get("distance_m"),
                 **({"avg_hr": lap["avg_hr"]} if "avg_hr" in lap else {}),
                 **({"avg_power_w": lap["avg_power_w"]} if "avg_power_w" in lap else {}),
+                **({key: lap[key] for key in (
+                    "elevation_gain_m", "elevation_loss_m", "avg_temperature_c"
+                ) if key in lap}),
                 **_performance_metrics(
                     sport,
                     _number(lap, "duration_min"),
@@ -183,7 +264,14 @@ class EndurancePerformanceService:
         if detail_sync.get("recorded_sample_count", 0):
             raw_gaps = detail["data_gaps"]
             assert isinstance(raw_gaps, list)
-            raw_gaps.append("recorded samples are cached but not yet analyzed point by point")
+            environment = detail["environment_context"]
+            assert isinstance(environment, dict)
+            raw_gaps.append(
+                "cached FIT samples were summarized in one-minute context windows; "
+                "other point-level metrics are not analyzed"
+                if environment["status"] == "fit_time_windows"
+                else "recorded samples are cached but not yet analyzed point by point"
+            )
         pacing = self._lap_pacing_pattern(
             sport,
             lap_results,
@@ -192,21 +280,325 @@ class EndurancePerformanceService:
             session_type=record.data.get("session_type"),
         )
         similar = self._similar_sessions(record, sport, summary)
+        sections = self._analysis_sections(record, detail, summary, pacing, similar)
+        execution = analyze_type_and_execution(
+            sport=sport,
+            recorded_type=record.data.get("session_type"),
+            duration_min=duration,
+            laps=lap_results,
+            windows=analysis_windows,
+            prior_duration_median=self._prior_duration_median(record, sport),
+        )
         return {
             "record_id": record_id,
             "sport": sport,
             "summary": summary,
             "lap_splits": lap_results,
+            "segment_paging": {
+                "total_recorded_laps": detail["total_recorded_laps"],
+                "source_reported_lap_count": detail["source_reported_lap_count"],
+                "tool": "get_activity_segment_page",
+                "all_recorded_laps_accessible": not detail["stored_laps_incomplete"],
+            },
+            "environment_context": detail["environment_context"],
             "lap_pacing_pattern": pacing,
             "similar_sessions": similar,
-            "analysis_sections": self._analysis_sections(
-                record, detail, summary, pacing, similar
+            "analysis_sections": sections,
+            "type_specific_execution": execution,
+            "structured_report": self._structured_report(
+                record, detail, summary, lap_results, pacing, similar, sections,
+                execution,
             ),
             "metrics": metrics,
             "quality_flags": detail["quality_flags"],
             "data_gaps": detail["data_gaps"],
             "evidence": {"record_id": record_id, "source_count": detail["source_count"]},
             "interpretation": "descriptive only; no threshold, race prediction or causal claim",
+        }
+
+    def get_activity_segment_page(
+        self, record_id: str, *, offset: int = 0, limit: int = 50
+    ) -> dict[str, object]:
+        """Review every recorded device lap through bounded, stable pages."""
+        if offset < 0 or not 1 <= limit <= 100:
+            raise ValueError("segment page offset or limit is invalid")
+        record = self._current("activity", record_id)
+        sport = normalize_sport(record.data.get("sport"))
+        raw = record.data.get("laps")
+        source_laps = raw if isinstance(raw, list) else []
+        total = len(source_laps)
+        end = min(offset + limit, total)
+        segments: list[dict[str, object]] = []
+        for position in range(offset, end):
+            current = self._segment_metrics(source_laps[position], sport, position + 1)
+            previous = (
+                self._segment_metrics(source_laps[position - 1], sport, position)
+                if position > 0 else None
+            )
+            current["comparison_to_previous"] = self._segment_comparison(
+                sport, current, previous, quality_flags=record.quality_flags
+            )
+            segments.append(current)
+        reported = self._raw_lap_count(record)
+        gaps = []
+        if not isinstance(raw, list):
+            gaps.append("recorded device laps are unavailable")
+        if reported != total:
+            gaps.append("source lap count differs from stored lap rows")
+        if record.quality_flags:
+            gaps.append("activity has quality flags; adjacent comparisons are withheld")
+        return {
+            "record_id": record_id,
+            "sport": sport,
+            "source": "recorded_device_laps",
+            "offset": offset,
+            "limit": limit,
+            "total_segments": total,
+            "source_reported_lap_count": reported,
+            "returned_segments": len(segments),
+            "next_offset": end if end < total else None,
+            "has_more": end < total,
+            "segments": segments,
+            "data_gaps": gaps,
+            "interpretation": (
+                "Each row is a recorded device lap. Adjacent differences describe "
+                "output and heart-rate changes only; they do not establish training "
+                "quality, fatigue, interval intent, or a cause."
+            ),
+        }
+
+    @staticmethod
+    def _segment_metrics(raw: object, sport: str, index: int) -> dict[str, object]:
+        row: dict[str, object] = {"index": index}
+        if not isinstance(raw, dict):
+            row["data_gaps"] = ["source lap is malformed"]
+            return row
+        source = cast(dict[str, JsonValue], raw)
+        aliases = {
+            "duration_min": ("duration_min", "durationSeconds", "lapTimeSeconds", "duration"),
+            "distance_m": ("distance_m", "distanceMeters", "distanceM", "distance"),
+            "avg_hr": ("avg_hr", "avgHr", "averageHeartRate"),
+            "avg_power_w": ("avg_power_w", "avgPower", "averagePower"),
+            "avg_cadence_rpm": ("avg_cadence_rpm", "avgCadence", "averageCadence"),
+            "elevation_gain_m": ("elevation_gain_m", "elevationGain", "totalAscent"),
+            "elevation_loss_m": ("elevation_loss_m", "elevationLoss", "totalDescent"),
+        }
+        for target, names in aliases.items():
+            for name in names:
+                value = _number(source, name)
+                if value is not None:
+                    row[target] = (
+                        value / 60 if target == "duration_min" and name != target else value
+                    )
+                    break
+        if "distance_m" not in row and (
+            distance_km := _number(source, "distanceKm")
+        ) is not None:
+            row["distance_m"] = distance_km * 1000
+        for name in ("avg_temperature_c", "avgTemperature", "averageTemperature"):
+            if (temperature := _temperature(source, name)) is not None:
+                row["avg_temperature_c"] = temperature
+                break
+        row.update(_performance_metrics(
+            sport,
+            cast(float | None, row.get("duration_min")),
+            cast(float | None, row.get("distance_m")),
+        ))
+        gaps = []
+        if "duration_min" not in row or "distance_m" not in row:
+            gaps.append("lap duration or distance is unavailable")
+        if gaps:
+            row["data_gaps"] = gaps
+        return row
+
+    @staticmethod
+    def _segment_comparison(
+        sport: str,
+        current: dict[str, object],
+        previous: dict[str, object] | None,
+        *,
+        quality_flags: tuple[str, ...],
+    ) -> dict[str, object]:
+        if previous is None:
+            return {"status": "first_segment"}
+        if quality_flags:
+            return {"status": "not_comparable", "reason": "activity quality flags"}
+        distance = current.get("distance_m")
+        prior_distance = previous.get("distance_m")
+        if (
+            not isinstance(distance, (int, float))
+            or not isinstance(prior_distance, (int, float))
+            or distance <= 0 or prior_distance <= 0
+            or abs(distance - prior_distance) / prior_distance > 0.2
+        ):
+            return {
+                "status": "not_comparable",
+                "reason": "adjacent lap distances differ or are missing",
+            }
+        metric = {
+            "running": "pace_min_per_km",
+            "swimming": "pace_min_per_100m",
+            "cycling": (
+                "avg_power_w"
+                if "avg_power_w" in current and "avg_power_w" in previous
+                else "speed_km_per_hour"
+            ),
+        }.get(sport)
+        if metric is None:
+            return {"status": "not_comparable", "reason": "mixed or unknown sport"}
+        actual = current.get(metric)
+        prior = previous.get(metric)
+        if not isinstance(actual, (int, float)) or not isinstance(prior, (int, float)):
+            return {"status": "not_comparable", "reason": "output metric is missing"}
+        delta = round(float(actual) - float(prior), 3)
+        result: dict[str, object] = {
+            "status": "descriptive_adjacent_change",
+            "metric": metric,
+            "delta": delta,
+            "direction": "higher" if delta > 0 else "lower" if delta < 0 else "unchanged",
+            "meaning": "pace higher means slower; speed or power higher means faster/higher output",
+        }
+        heart_rate = current.get("avg_hr")
+        prior_heart_rate = previous.get("avg_hr")
+        if isinstance(heart_rate, (int, float)) and isinstance(prior_heart_rate, (int, float)):
+            result["heart_rate_delta_bpm"] = round(
+                float(heart_rate) - float(prior_heart_rate), 1
+            )
+        return result
+
+    @staticmethod
+    def _structured_report(
+        record: CanonicalRecord,
+        detail: dict[str, object],
+        summary: dict[str, float],
+        laps: list[dict[str, JsonValue]],
+        pacing: dict[str, object],
+        similar: dict[str, object],
+        analysis: dict[str, object],
+        execution: dict[str, object],
+    ) -> dict[str, object]:
+        """Provide a sport-aware report contract without manufacturing a coach conclusion."""
+        sport = str(detail["sport"])
+        raw_sport = record.data.get("sport")
+        source_sport = (
+            raw_sport.strip().lower().replace(" ", "_")
+            if isinstance(raw_sport, str) else ""
+        )
+        variant = _REPORT_VARIANTS.get(source_sport, sport)
+        metrics = detail["metrics"]
+        assert isinstance(metrics, dict)
+        sport_keys = {
+            "running": ("elevation_gain_m", "avg_cadence_rpm"),
+            "cycling": ("avg_power_w", "avg_cadence_rpm", "elevation_gain_m"),
+            "outdoor_cycling": ("avg_power_w", "avg_cadence_rpm", "elevation_gain_m"),
+            "indoor_cycling": ("avg_power_w", "avg_cadence_rpm"),
+            "swimming": (),
+            "pool_swimming": (),
+            "open_water_swimming": (),
+            "triathlon": (),
+            "brick": (),
+        }.get(variant, ())
+        sport_metrics = {key: metrics[key] for key in sport_keys if key in metrics}
+        sport_metrics.update(summary)
+        if variant == "pool_swimming":
+            pool_length = _number(record.data, "pool_length_m")
+            if pool_length is not None and pool_length > 0:
+                sport_metrics["pool_length_m"] = pool_length
+        external = analysis["external_output"]
+        internal = analysis["internal_response"]
+        intent = analysis["training_intent"]
+        quality = analysis["evidence_quality"]
+        assert isinstance(external, dict) and isinstance(internal, dict)
+        assert isinstance(intent, dict) and isinstance(quality, dict)
+        external_metrics = external["metrics"]
+        assert isinstance(external_metrics, dict)
+        observed = {key: value for key, value in external_metrics.items() if key not in summary}
+        return {
+            "schema_version": "3.0",
+            "section_order": list(_REPORT_SECTION_ORDER),
+            "sport_module": {
+                "variant": variant,
+                "observed_metrics": {
+                    key: value for key, value in sport_metrics.items() if key not in summary
+                },
+                "calculated_metrics": summary,
+                "not_yet_analyzed_by_product": list(
+                    _UNANALYZED_BY_VARIANT.get(variant, ())
+                ),
+            },
+            "sections": {
+                "training_summary": {
+                    "session": analysis["session"],
+                    "actual_duration_min": metrics.get("duration_min"),
+                    "actual_distance_m": metrics.get("distance_m"),
+                    "primary_metric": summary,
+                    "execution_judgement": execution["judgement"],
+                    "identified_type": execution["type"],
+                    "status": (
+                        "execution_interpreted"
+                        if execution["judgement"] != "insufficient_execution_detail"
+                        else "limited_evidence"
+                    ),
+                },
+                "body_state": {
+                    "observed_internal": internal["metrics"],
+                    "subjective_response": "not_confirmed",
+                    "recent_wellness": "read_today_report_and_check_ins_separately",
+                },
+                "current_training_goal": {
+                    "recorded_session_type": intent["recorded_session_type"],
+                    "saved_goal": "read_list_goals_separately",
+                    "training_purpose": "not_confirmed",
+                    "automatically_identified_type": execution["type"],
+                    "type_source": execution["source"],
+                    "plan_completion": "not_assessed",
+                },
+                "detailed_data_analysis": {
+                    "type_specific_execution_card": execution,
+                    "observed_external": observed,
+                    "calculated_output": summary,
+                    "speed_cross_check": external["speed_cross_check"],
+                    "segments": {
+                        "status": "recorded_laps" if laps else "unavailable",
+                        "row_source": "lap_splits",
+                        "row_count": len(laps),
+                        "total_recorded_rows": detail["total_recorded_laps"],
+                        "all_rows_tool": "get_activity_segment_page",
+                        "rows_truncated": bool(detail["laps_truncated"]),
+                        "fixed_distance_splits_computed": False,
+                        "comparable_half_pattern": pacing,
+                    },
+                    "personal_history": similar,
+                    "environment_context": detail["environment_context"],
+                },
+                "cause_analysis": {
+                    "status": "requires_contextual_interpretation",
+                    "observed_execution_pattern": execution["judgement"],
+                    "environment_context": detail["environment_context"],
+                    "rule": (
+                        "separate observed associations, plausible factors and unknowns; "
+                        "do not claim a cause from averages or lap halves alone"
+                    ),
+                },
+                "future_recommendations": {
+                    "status": "requires_goal_and_athlete_context",
+                    "rule": (
+                        "recommend specific next-session or next-week actions tied to evidence; "
+                        "plan changes require preview"
+                    ),
+                },
+            },
+            "evidence_and_gaps": {
+                **quality,
+                "unconfirmed_context": [
+                    "training_purpose", "RPE", "pain", "environment", "fueling"
+                ],
+                "sample_series_analyzed": execution["segment_source"] == "fit_minute_windows",
+                "sample_environment_windows_analyzed": (
+                    isinstance(environment_context := detail.get("environment_context"), dict)
+                    and environment_context.get("status") == "fit_time_windows"
+                ),
+            },
         }
 
     @staticmethod
@@ -225,7 +617,7 @@ class EndurancePerformanceService:
         assert isinstance(gaps, list)
         external_keys = (
             "duration_min", "distance_m", "avg_speed_mps", "avg_power_w",
-            "avg_cadence_rpm", "elevation_gain_m",
+            "avg_cadence_rpm", "elevation_gain_m", "avg_temperature_c",
         )
         internal_keys = ("avg_hr", "max_hr", "training_load")
         external = {key: metrics[key] for key in external_keys if key in metrics}
@@ -600,6 +992,98 @@ class EndurancePerformanceService:
             ),
         }
 
+    def get_sport_progress_context(
+        self, *, sport: str | None = None, end_date: date | None = None
+    ) -> dict[str, object]:
+        """Six local-time weeks of observed exposure, without inferring fitness or readiness."""
+        if sport is not None and sport not in SPORTS:
+            raise ValueError("progress sport is invalid")
+        today = self.now.astimezone(self.timezone).date()
+        end_day = end_date or today
+        if end_day > today:
+            raise ValueError("progress end date is in the future")
+        start_day = end_day - timedelta(days=41)
+        activities = [
+            record for record in self.records.list_current(self.athlete_id, kind="activity")
+            if start_day <= record.occurred_at.astimezone(self.timezone).date() <= end_day
+            and record.occurred_at <= self.now
+        ]
+        selected_sports = (sport,) if sport is not None else SPORTS
+        rows: list[dict[str, object]] = []
+        for selected in selected_sports:
+            history = [
+                record for record in activities
+                if normalize_sport(record.data.get("sport")) == selected
+            ]
+            if not history and sport is None:
+                continue
+            weeks: list[dict[str, object]] = []
+            for index in range(6):
+                week_start = start_day + timedelta(days=index * 7)
+                week_end = week_start + timedelta(days=6)
+                observed = [
+                    record for record in history
+                    if week_start <= record.occurred_at.astimezone(self.timezone).date()
+                    <= week_end
+                ]
+                usable = [record for record in observed if not record.quality_flags]
+                duration_values = [
+                    value for record in usable
+                    if (value := _number(record.data, "duration_min")) is not None
+                ]
+                distance_values = [
+                    value for record in usable
+                    if (value := _number(record.data, "distance_m")) is not None
+                ]
+                weeks.append({
+                    "start": week_start.isoformat(),
+                    "end": week_end.isoformat(),
+                    "sessions": len(observed),
+                    "quality_checked_sessions": len(usable),
+                    "duration_min": round(sum(duration_values), 2),
+                    "duration_coverage": len(duration_values),
+                    "distance_m": round(sum(distance_values), 2),
+                    "distance_coverage": len(distance_values),
+                    "evidence_ids": [record.record_id for record in observed[:20]],
+                    "evidence_truncated": len(observed) > 20,
+                })
+            first = sum(cast(float, week["duration_min"]) for week in weeks[:3])
+            last = sum(cast(float, week["duration_min"]) for week in weeks[3:])
+            complete = all(
+                week["duration_coverage"] == week["sessions"] for week in weeks
+            )
+            gaps = []
+            if not complete:
+                gaps.append("some sessions lack usable duration or have quality flags")
+            if any(week["sessions"] == 0 for week in weeks):
+                gaps.append("empty weeks may mean rest or incomplete sync; verify source coverage")
+            if end_day == today:
+                gaps.append("current day may be incomplete")
+            if selected == "triathlon":
+                gaps.append("multisport distance is not comparable to single-sport distance")
+            rows.append({
+                "sport": selected,
+                "weeks": weeks,
+                "first_21d_duration_min": round(first, 2),
+                "last_21d_duration_min": round(last, 2),
+                "duration_change_percent": (
+                    round((last - first) / first * 100, 1)
+                    if first > 0 and complete else None
+                ),
+                "fitness_trend": "not_determined",
+                "data_gaps": gaps,
+            })
+        return {
+            "window": {"start": start_day.isoformat(), "end": end_day.isoformat()},
+            "sports": rows,
+            "interpretation": (
+                "Six rolling seven-day exposure windows, not calendar weeks. "
+                "Duration change is descriptive, not fitness progress, overload, "
+                "injury risk, or permission to add training. Compare standardized "
+                "performance and recovery separately before making a decision."
+            ),
+        }
+
     def compare_plan_actual(
         self, plan_id: str, session_id: str, activity_id: str
     ) -> dict[str, object]:
@@ -692,6 +1176,89 @@ class EndurancePerformanceService:
         laps = record.data.get("laps")
         return len(laps) if isinstance(laps, list) else 0
 
+    def _prior_duration_median(
+        self, record: CanonicalRecord, sport: str
+    ) -> float | None:
+        durations = [
+            duration
+            for previous in self.records.list_current(self.athlete_id, kind="activity")
+            if previous.record_id != record.record_id
+            and previous.occurred_at < record.occurred_at
+            and previous.occurred_at >= record.occurred_at - timedelta(days=180)
+            and normalize_sport(previous.data.get("sport")) == sport
+            if (duration := _number(previous.data, "duration_min")) is not None
+            and duration > 0
+        ]
+        return round(median(durations), 2) if len(durations) >= 3 else None
+
+    def _environment_context(
+        self, record: CanonicalRecord, *, include_analysis_windows: bool = False
+    ) -> dict[str, object]:
+        """Read a verified cached FIT artifact when available; keep output bounded."""
+        raw_laps = record.data.get("laps")
+        lap_rows = [
+            {"index": index, **{
+                key: value for key in (
+                    "elevation_gain_m", "elevation_loss_m", "avg_temperature_c"
+                ) if (value := (
+                    _temperature(lap, key) if key == "avg_temperature_c"
+                    else _number(lap, key)
+                )) is not None
+            }}
+            for index, lap in enumerate(raw_laps[:_MAX_LAPS], start=1)
+            if isinstance(lap, dict)
+        ] if isinstance(raw_laps, list) else []
+        lap_rows = [row for row in lap_rows if len(row) > 1]
+        result: dict[str, object] = {
+            "status": "lap_summary_only" if lap_rows else "unavailable",
+            "lap_environment": lap_rows,
+            "time_windows": [],
+            "time_window_count": 0,
+            "time_windows_truncated": False,
+            "limitations": [
+                "device temperature is not independently verified ambient air temperature",
+                "terrain and temperature are context, not proven causes of effort changes",
+            ],
+        }
+        if self.context_reader is None:
+            return result
+        context = self.context_reader.read(record)
+        windows = context.get("windows")
+        if not isinstance(windows, list) or not windows:
+            return result
+        if include_analysis_windows:
+            result["_analysis_windows"] = windows
+        useful = [
+            (index, row) for index, row in enumerate(windows)
+            if isinstance(row, dict) and any(key in row for key in (
+                "net_grade_percent_estimate", "recorded_grade_percent_median",
+                "device_temperature_c_median",
+            ))
+        ]
+        if not useful:
+            return result
+        selected = {useful[0][0], useful[-1][0], useful[len(useful) // 2][0]}
+        for key in (
+            "net_grade_percent_estimate", "recorded_grade_percent_median",
+            "device_temperature_c_median",
+        ):
+            available = [(index, row[key]) for index, row in useful if key in row]
+            if available:
+                selected.add(min(available, key=lambda item: item[1])[0])
+                selected.add(max(available, key=lambda item: item[1])[0])
+        selected.update(index for index, _ in useful[:3])
+        selected.update(index for index, _ in useful[-3:])
+        result.update({
+            "status": "fit_time_windows",
+            "source": context.get("source"),
+            "window_minutes": context.get("window_minutes"),
+            "recorded_sample_count": context.get("recorded_sample_count"),
+            "time_windows": [windows[index] for index in sorted(selected)[:12]],
+            "time_window_count": len(windows),
+            "time_windows_truncated": context.get("windows_truncated", False),
+        })
+        return result
+
     @staticmethod
     def _laps(record: CanonicalRecord) -> list[dict[str, JsonValue]]:
         raw = record.data.get("laps")
@@ -701,14 +1268,12 @@ class EndurancePerformanceService:
         for index, lap in enumerate(raw[:_MAX_LAPS], start=1):
             if not isinstance(lap, dict):
                 continue
-            selected.append({
-                "index": index,
-                **{
-                    key: value
-                    for key in ("duration_min", "distance_m", "avg_hr", "avg_power_w")
-                    if (value := _number(lap, key)) is not None
-                },
-            })
+            selected.append(cast(
+                dict[str, JsonValue],
+                EndurancePerformanceService._segment_metrics(
+                    lap, normalize_sport(record.data.get("sport")), index
+                ),
+            ))
         return selected
 
     @staticmethod

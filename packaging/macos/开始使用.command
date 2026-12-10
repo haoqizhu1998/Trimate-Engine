@@ -54,6 +54,18 @@ if [[ "$CONNECT_COROS" == "y" || "$CONNECT_COROS" == "Y" ]]; then
   fi
 fi
 
+read -r -p "已安装并授权 ZeppBridge，连接华米/Amazfit 数据吗？[y/N] " CONNECT_ZEPP
+if [[ "$CONNECT_ZEPP" == "y" || "$CONNECT_ZEPP" == "Y" ]]; then
+  START_DATE="$(date -v-2d +%Y-%m-%d)"
+  END_DATE="$(date +%Y-%m-%d)"
+  if "$CLI" sync --source zepp --start "$START_DATE" --end "$END_DATE"; then
+    "$CLI" automation-configure --source zepp --interval-minutes 120
+    AUTO_SELECTED=1
+  else
+    echo "ZeppBridge 本机同步尚未通过。请先在其桌面端登录并同步，详情见 使用说明.md。"
+  fi
+fi
+
 if [ "$AUTO_SELECTED" -eq 1 ]; then
   read -r -p "登录这台 Mac 时自动同步并分析训练数据吗？[y/N] " ENABLE_AUTO
   if [[ "$ENABLE_AUTO" == "y" || "$ENABLE_AUTO" == "Y" ]]; then

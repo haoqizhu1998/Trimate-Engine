@@ -11,15 +11,45 @@ from tempfile import TemporaryDirectory
 from athlete_growth.adapters.garmin_cn.connector import (
     GarminCnConnector,
     GarminCnSessionGateway,
+    _canonical_payload,
     activity_detail_coverage,
     known_activity_summaries,
 )
 from athlete_growth.adapters.storage import SQLiteRecordStore
 from athlete_growth.application.ingest import service
+from athlete_growth.domain.records import CanonicalRecord, EvidenceRef
 from athlete_growth.ports import data_source
 
 
 class IngestionTests(unittest.TestCase):
+    def test_garmin_keeps_all_laps_and_resyncs_old_truncated_records(self) -> None:
+        raw_laps = [
+            {"duration": 300, "distance": 1000, "averageHR": 145}
+            for _ in range(205)
+        ]
+        canonical = _canonical_payload("activity", {
+            "activityId": 91, "activityType": {"typeKey": "running"},
+            "_activity_sections": {"laps": {"lapDTOs": raw_laps}},
+            "_sync": {"summary_sha256": "synthetic", "missing_sections": []},
+        })
+        self.assertEqual(canonical["lap_count"], 205)
+        self.assertEqual(len(canonical["laps"]), 205)
+        old = CanonicalRecord.create(
+            athlete_id="a", kind="activity",
+            occurred_at=datetime(2026, 10, 26, tzinfo=UTC),
+            data={**canonical, "laps": canonical["laps"][:200]},
+            evidence=(EvidenceRef("garmin-cn", "91", datetime.now(UTC)),),
+        )
+        self.assertEqual(known_activity_summaries([old]), {})
+        old_global = CanonicalRecord.create(
+            athlete_id="a", kind="activity",
+            occurred_at=datetime(2026, 10, 26, tzinfo=UTC),
+            data={**canonical, "lap_count": 200, "laps": canonical["laps"][:200],
+                  "lap_storage_complete": None},
+            evidence=(EvidenceRef("garmin-global", "91", datetime.now(UTC)),),
+        )
+        self.assertEqual(known_activity_summaries([old_global], source="garmin-global"), {})
+
     def test_garmin_activity_details_and_original_file_are_private_and_idempotent(self) -> None:
         source = {
             "activityId": 42,

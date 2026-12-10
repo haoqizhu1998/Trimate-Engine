@@ -1,8 +1,10 @@
-param([switch]$Automated, [ValidateSet('codex', 'workbuddy')][string]$HostName)
+param([switch]$Automated, [ValidateSet('codex', 'workbuddy', 'deepseek-harness')][string]$HostName)
 $ErrorActionPreference = 'Stop'
-if ($Automated -and -not $HostName) { throw '自动安装须指定 codex 或 workbuddy 宿主。' }
+if ($Automated -and -not $HostName) { throw '自动安装须指定 deepseek-harness、workbuddy 或 codex 宿主。' }
 $bundle = Split-Path -Parent $MyInvocation.MyCommand.Path
-$app = Join-Path $env:LOCALAPPDATA 'AthleteGrowth'
+$app = if ($env:TRIMATE_APP_HOME) { $env:TRIMATE_APP_HOME } else {
+  Join-Path $env:LOCALAPPDATA 'AthleteGrowth'
+}
 $venv = Join-Path $app 'venv'
 $wheel = Get-ChildItem -LiteralPath $bundle -Filter 'athlete_growth-*.whl' -File | Select-Object -First 1
 if (-not $wheel) { throw '安装包不完整：找不到产品文件。' }
@@ -37,12 +39,16 @@ Copy-Item -LiteralPath (Join-Path $bundle 'Start-Windows.ps1') -Destination $app
 Copy-Item -LiteralPath (Join-Path $bundle 'Start-Windows.cmd') -Destination $app -Force
 Copy-Item -LiteralPath (Join-Path $bundle 'Uninstall-Windows.ps1') -Destination $app -Force
 Copy-Item -LiteralPath (Join-Path $bundle 'Uninstall-Windows.cmd') -Destination $app -Force
-if ($Automated) {
-  & $python (Join-Path $bundle 'bootstrap-local.py') --host $HostName --cli $cli
-  if ($LASTEXITCODE -ne 0) { throw '本地档案或 MCP 配置未完成。' }
-  exit 0
+if (-not $Automated -and -not $HostName) {
+  $choice = Read-Host '使用客户端：1 DeepSeek Harness；2 WorkBuddy；3 Codex（默认 1）'
+  switch ($choice) {
+    '2' { $HostName = 'workbuddy' }
+    '3' { $HostName = 'codex' }
+    default { $HostName = 'deepseek-harness' }
+  }
 }
-Write-Host '程序安装完成，接下来建立个人档案。'
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $app 'Start-Windows.ps1')
-if ($LASTEXITCODE -ne 0) { throw '个人档案引导未完成，可重新双击 Start-Windows.cmd。' }
-Write-Host '请回到当前 AI 对话，让 AI 检查并连接本机 Trimate MCP。'
+& $python (Join-Path $bundle 'bootstrap-local.py') --host $HostName --cli $cli
+if ($LASTEXITCODE -ne 0) { throw '本地档案、宿主入口或 MCP 自检未完成。' }
+if ($Automated) { exit 0 }
+Write-Host '本机安装与自检完成。请在所选客户端打开上方 workspace 目录，信任后新建对话。'
+Write-Host '设备授权可在首次对话中按需完成。'

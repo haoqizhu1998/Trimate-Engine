@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
-CAPABILITY_VERSION = "1.19"
+CAPABILITY_VERSION = "1.26"
 
 CAPABILITIES: tuple[dict[str, object], ...] = (
     {
         "domain": "device_connections",
-        "tools": ["get_sync_status", "run_sync_now", "list_activities", "get_data_quality"],
+        "tools": ["get_sync_status", "get_device_connection_status",
+                  "run_sync_now", "query_device_source",
+                  "list_activities", "get_data_quality"],
         "local_only": [
             "garmin-cn-login", "garmin-cn-revoke", "garmin-global-connect",
             "garmin-global-status", "garmin-global-revoke", "coros-helper-install",
             "coros-login-start", "coros-login-finish", "coros-login-status",
             "coros-revoke", "sync", "import-file",
+            "device-query", "apple-health-hub-connect",
+            "device-status",
         ],
         "sources": [
             {
@@ -31,17 +35,46 @@ CAPABILITIES: tuple[dict[str, object], ...] = (
                 "product_ingestion": "experimental_poll_requires_structured_mcp",
                 "online_query": "available_in_authorized_mcp_hosts",
             },
+            {
+                "id": "suunto",
+                "personal_connection": "local_suuntool_account_session",
+                "product_ingestion": "on_demand_query_and_persist_experimental",
+                "automatic_sync": "not_enabled_by_default",
+            },
+            {
+                "id": "apple-health",
+                "personal_connection": "local_iphone_healthkit_to_health_hub",
+                "product_ingestion": "on_demand_query_and_persist_experimental",
+                "automatic_sync": "iphone_to_mac_bridge_only;trimate_query_on_demand",
+            },
+            {
+                "id": "zepp",
+                "personal_connection": "user_authorized_zeppbridge_local_cli",
+                "product_ingestion": "on_demand_query_and_optional_poll_experimental",
+                "automatic_sync": "requires_zeppbridge_desktop_login_and_cli_available",
+            },
+            {
+                "id": "huawei-health",
+                "personal_connection": "local_authorized_huawei_mcp",
+                "product_ingestion": "on_demand_query_and_persist_experimental",
+                "automatic_sync": "not_enabled_by_default",
+            },
         ],
         "note": (
             "Device sources are product capabilities independent of GPT, Codex, "
             "WorkBuddy or Coze. COROS local ingestion requires separately authorized "
-            "official helper and machine-readable activity results."
+            "official helper and machine-readable activity results. Suunto, Apple Health "
+            "and Huawei Health can be actively queried and persisted after each "
+            "user's local bridge authorization. Zepp also supports opt-in "
+            "scheduled polling. Apple Health requires an iPhone-to-Mac bridge."
         ),
     },
     {
         "domain": "onboarding",
-        "tools": ["get_onboarding_status", "get_profile_summary"],
-        "local_only": ["init", "status"],
+        "tools": ["get_onboarding_status", "get_profile_summary", "get_runtime_status"],
+        "local_only": [
+            "init", "status", "runtime-status", "host-configure", "host-check", "host-unconfigure",
+        ],
     },
     {
         "domain": "data",
@@ -85,11 +118,13 @@ CAPABILITIES: tuple[dict[str, object], ...] = (
         "tools": [
             "get_activity_detail",
             "analyze_session",
+            "get_activity_segment_page",
             "get_sport_baseline",
             "get_sport_calibration",
             "preview_sport_calibration",
             "confirm_sport_calibration",
             "get_training_load_context",
+            "get_sport_progress_context",
             "compare_plan_actual",
             "list_plan_execution",
             "preview_plan_execution",
@@ -171,11 +206,13 @@ CAPABILITIES: tuple[dict[str, object], ...] = (
     {"domain": "recovery", "tools": ["assess_return_to_training"], "local_only": ["recovery"]},
     {
         "domain": "nutrition",
-        "tools": ["preview_fueling_plan", "preview_fueling_logistics"],
+        "tools": [
+            "preview_fueling_plan", "preview_planned_fueling", "preview_fueling_logistics",
+        ],
         "local_only": ["nutrition"],
         "note": (
-            "General duration-based guidance and arithmetic check of user-declared "
-            "rehearsed fueling access; not a sport-specific prescription."
+            "General duration-based guidance, approved-session context and arithmetic "
+            "check of user-declared rehearsed fueling access; not a sport-specific prescription."
         ),
     },
     {
@@ -192,8 +229,8 @@ CAPABILITIES: tuple[dict[str, object], ...] = (
         "tools": ["get_capability_catalog", "get_onboarding_status"],
         "local_only": ["workbuddy-configure", "workbuddy-unconfigure"],
         "note": (
-            "Local MCP config is installed by the user package; WorkBuddy Skill upload "
-            "and connector trust remain user actions."
+            "Local MCP config can be installed by the user package; host instruction "
+            "loading and connector trust require host-specific acceptance."
         ),
     },
     {

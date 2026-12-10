@@ -2,71 +2,61 @@
   "schema_version": 1,
   "agent": {
     "id": "athlete-training-partner",
-    "version": "1.8.0",
+    "version": "1.19.0",
     "source": "agent.md",
-    "minimum_capability_version": "1.19"
+    "minimum_capability_version": "1.26"
   },
   "skills": [
     {
       "id": "athlete-onboarding",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "source": "skills/athlete-onboarding/SKILL.md",
       "required_tools": [
         "get_capability_catalog",
         "get_onboarding_status",
         "get_profile_summary",
         "get_sync_status",
-        "get_data_quality"
+        "get_data_quality",
+        "get_runtime_status",
+        "get_device_connection_status"
       ]
     },
     {
       "id": "athlete-daily-review",
-      "version": "0.2.0",
+      "version": "0.5.0",
       "source": "skills/athlete-daily-review/SKILL.md",
       "required_tools": [
         "get_sync_status",
         "get_today_report",
         "get_weekly_report",
+        "list_goals",
+        "list_training_plans",
         "list_activities",
-        "list_notifications"
+        "list_notifications",
+        "preview_training_decision"
       ]
     },
     {
       "id": "athlete-goal-plan",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "source": "skills/athlete-goal-plan/SKILL.md",
       "required_tools": [
         "get_sync_status",
         "get_data_quality",
         "get_today_report",
-        "get_training_load_context",
-        "get_sport_calibration",
         "list_goals",
         "list_open_planning_drafts",
         "propose_goal",
         "confirm_goal",
         "preview_goal_change",
         "confirm_goal_change",
-        "preview_plan",
-        "preview_plan_blocks",
-        "preview_plan_adjustment",
-        "confirm_plan",
-        "review_plan",
-        "preview_plan_update",
-        "list_plan_execution",
-        "preview_plan_execution",
-        "confirm_plan_execution",
-        "get_training_preferences",
-        "preview_training_preferences",
-        "confirm_training_preferences",
-        "preview_training_memory",
-        "confirm_training_memory",
-        "list_training_plans"
+        "list_training_plans",
+        "review_plan"
       ]
     },
     {
       "id": "athlete-recovery",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "source": "skills/athlete-recovery/SKILL.md",
       "required_tools": [
         "get_today_report",
@@ -77,7 +67,7 @@
     },
     {
       "id": "athlete-race-strategy",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "source": "skills/athlete-race-strategy/SKILL.md",
       "required_tools": [
         "preview_race_strategy",
@@ -88,12 +78,14 @@
     },
     {
       "id": "athlete-decision-coach",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "source": "skills/athlete-decision-coach/SKILL.md",
       "required_tools": [
         "get_today_report",
         "get_growth_profile",
         "preview_training_decision",
+        "preview_plan_adjustment",
+        "preview_plan_update",
         "confirm_training_decision",
         "list_training_decisions",
         "record_decision_outcome",
@@ -117,19 +109,23 @@
     },
     {
       "id": "body-assessment",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "source": "skills/body-assessment/SKILL.md",
       "required_tools": [
+        "get_sync_status",
+        "get_data_quality",
         "get_today_report",
         "get_recent_check_ins",
         "get_training_load_context",
-        "get_sport_baseline"
+        "get_sport_progress_context",
+        "get_sport_baseline",
+        "get_sport_calibration"
       ],
       "availability": "active"
     },
     {
       "id": "injury-risk",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "source": "skills/injury-risk/SKILL.md",
       "required_tools": [
         "get_today_report",
@@ -139,10 +135,12 @@
     },
     {
       "id": "training-load",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "source": "skills/training-load/SKILL.md",
       "required_tools": [
+        "get_sync_status",
         "get_training_load_context",
+        "get_sport_progress_context",
         "get_recent_check_ins",
         "get_today_report"
       ],
@@ -150,13 +148,17 @@
     },
     {
       "id": "workout-feedback",
-      "version": "1.0.0",
+      "version": "1.6.0",
       "source": "skills/workout-feedback/SKILL.md",
       "required_tools": [
+        "get_sync_status",
+        "list_activities",
         "get_activity_detail",
         "analyze_session",
+        "get_activity_segment_page",
         "get_recent_check_ins",
         "get_today_report",
+        "list_goals",
         "compare_plan_actual",
         "list_plan_execution",
         "preview_plan_execution",
@@ -167,7 +169,7 @@
     },
     {
       "id": "weekly-review",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "source": "skills/weekly-review/SKILL.md",
       "required_tools": [
         "get_weekly_report",
@@ -181,9 +183,10 @@
     },
     {
       "id": "training-plan",
-      "version": "1.17.0",
+      "version": "1.18.0",
       "source": "skills/training-plan/SKILL.md",
       "required_tools": [
+        "review_plan",
         "get_today_report",
         "get_training_load_context",
         "get_sport_calibration",
@@ -202,10 +205,12 @@
     },
     {
       "id": "training-nutrition-coach",
-      "version": "0.1.0",
+      "version": "0.3.1",
       "source": "skills/training-nutrition-coach/SKILL.md",
       "required_tools": [
         "get_today_report",
+        "list_training_plans",
+        "preview_planned_fueling",
         "preview_fueling_plan",
         "preview_fueling_logistics"
       ],
@@ -235,7 +240,7 @@
     },
     {
       "id": "training-memory",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "source": "skills/training-memory/SKILL.md",
       "required_tools": [
         "preview_training_memory",

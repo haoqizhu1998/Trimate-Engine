@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from athlete_growth.adapters.storage.sqlite_records import SQLiteRecordStore
 from athlete_growth.domain.records import CanonicalRecord, JsonValue
+from athlete_growth.ports.repositories import CanonicalRecordRepository
 
 
 class CheckInService:
-    def __init__(self, athlete_id: str, store: SQLiteRecordStore) -> None:
+    def __init__(self, athlete_id: str, store: CanonicalRecordRepository) -> None:
         self.athlete_id = athlete_id
         self.store = store
 

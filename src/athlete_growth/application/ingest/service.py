@@ -328,7 +328,10 @@ class IngestionService:
     def _same_activity_from_other_source(
         existing: CanonicalRecord, candidate: CanonicalRecord, source: str
     ) -> bool:
-        shared_activity_sources = {"garmin-cn", "garmin-global", "coros"}
+        shared_activity_sources = {
+            "garmin-cn", "garmin-global", "coros", "suunto", "apple-health",
+            "zepp", "huawei-health",
+        }
         if source not in shared_activity_sources or not any(
             item.source in shared_activity_sources and item.source != source
             for item in existing.evidence

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -104,15 +106,19 @@ def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
             target.chmod(0o755)
         (consumer / "使用说明.md").write_text(
             "# Trimate Mac 安装包\n\n"
-            "1. 解压后双击 `安装Trimate.command`，安装和个人档案引导会自动连续运行；"
+            "1. 解压后双击 `安装Trimate.command`，选择 DeepSeek Harness、WorkBuddy 或 Codex；"
             "首次安装需要网络。\n"
-            "2. 回到当前 AI 对话，让 AI 检查本机 Trimate 和 MCP 连接状态；"
-            "若当前宿主尚未配置连接器，由 AI 按该宿主的设置和授权流程继续。\n\n"
+            "2. Harness / WorkBuddy 用户在宿主中打开打印出的专用工作区，信任项目并新建对话。"
+            "让 AI 调用 get_runtime_status 核对实际 MCP 连接。\n\n"
             "佳明、高驰属于产品通用数据来源，由每位用户自行授权。"
             "佳明国际区在本机运行 `athlete-growth garmin-global-connect`，"
             "隐藏输入本人创建的 Personal API Key，验证成功后自动启用同步策略。"
             "高驰的本机同步为试验能力：使用官方 OAuth helper，首次试同步成功后才开启自动轮询。"
             "官方 MCP 若不返回机器可读活动 ID，本机同步会明确停止。\n\n"
+            "松拓、华米/Amazfit、华为运动健康及苹果健康可在本人授权本机桥接后，"
+            "让 AI 主动查询并写入私有库；华米另可试用定时同步。"
+            "苹果健康需 iPhone HealthKit 采集端与 Mac 本地桥接。"
+            "桥接仍须真实账号或设备验收，细节见产品的设备连接文档。\n\n"
             "个人数据默认保存在 `~/.athlete-growth`，不会出现在此安装包。"
             "卸载时双击 `卸载Trimate.command`；个人数据会保留。\n",
             encoding="utf-8",
@@ -139,9 +145,13 @@ def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
         (windows / "使用说明.md").write_text(
             "# Trimate Windows 安装包\n\n"
             "解压后双击 `Install-Windows.cmd`。安装程序会配置 Python 环境、"
-            "个人档案和可选设备同步；首次安装需要网络。"
+            "个人档案；可选择 DeepSeek Harness、WorkBuddy 或 Codex。首次安装需要网络。"
+            "Harness / WorkBuddy 用户在宿主中打开打印出的专用工作区，信任并新建对话。"
             "佳明国际区连接请在本机运行 `athlete-growth garmin-global-connect`，"
             "隐藏输入本人创建的 Personal API Key。"
+            "松拓、华米/Amazfit 和华为运动健康可在本人授权本机桥接后，"
+            "让 AI 主动查询并写入私有库；华米另可试用定时同步。"
+            "苹果健康的主动查询目前需要 iPhone 与 Mac 本地桥接，Windows 不支持该路径。"
             "完成后回到当前 AI 对话检查本机 MCP 连接。个人数据保存在用户目录的"
             "`.athlete-growth`，不会随安装包分享。\n",
             encoding="utf-8",
@@ -166,6 +176,9 @@ def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
                     "product": "Trimate",
                     "release_version": release_version,
                     "engine_version": product_version,
+                    "installation_hosts": ["codex", "deepseek-harness", "workbuddy"],
+                    "persistent_workspace_hosts": ["deepseek-harness", "workbuddy"],
+                    "source_commit": os.environ.get("TRIMATE_SOURCE_COMMIT"),
                 },
                 ensure_ascii=False,
             )
@@ -185,6 +198,11 @@ def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
             staged_zip.replace(ai_zip)
         finally:
             staged_zip.unlink(missing_ok=True)
+        checksum = output / "SHA256SUMS.txt"
+        checksum.write_text(
+            f"{hashlib.sha256(ai_zip.read_bytes()).hexdigest()}  {ai_zip.name}\n",
+            encoding="ascii",
+        )
         for older in output.iterdir():
             if (
                 older != ai_zip
@@ -192,7 +210,7 @@ def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
                 and re.fullmatch(r"Trimate-V\d+\.\d+\.\d+\.zip", older.name)
             ):
                 older.unlink()
-    return {"ai_conversation": ai_zip}
+    return {"ai_conversation": ai_zip, "checksums": checksum}
 
 
 def main() -> None:

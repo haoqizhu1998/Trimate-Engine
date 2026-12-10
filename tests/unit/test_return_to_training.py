@@ -44,9 +44,53 @@ class ReturnToTrainingTests(unittest.TestCase):
             swelling=False,
             normal_daily_function=True,
             stable_days=7,
+            worsened_during_or_after=False,
+            pain_next_day=1,
         )
 
         self.assertEqual(next_stage, stage_type.RELOAD)
+
+    def test_missing_response_does_not_assign_load_or_advance(self) -> None:
+        injury = models.InjuryStatus(
+            injury_id="synthetic", body_area="calf", started_on=date(2026, 10, 20),
+            status="recovering", notes="user reported",
+        )
+        service_instance = service.ReturnToTrainingService()
+        plan = service_instance.assess(
+            injury=injury, pain=1, swelling=False, normal_daily_function=True,
+            stable_days=10,
+        )
+        self.assertEqual(plan.stage, models.ReturnStage.RESTORE)
+        self.assertIsNone(plan.allowed_load_pct)
+        self.assertIn("next-day symptom response", plan.evidence_gaps)
+        self.assertEqual(service_instance.progress(
+            current_stage=models.ReturnStage.RESTORE, pain=1, swelling=False,
+            normal_daily_function=True, stable_days=10,
+        ), models.ReturnStage.RESTORE)
+
+    def test_stable_response_allows_only_bounded_progression(self) -> None:
+        injury = models.InjuryStatus(
+            injury_id="synthetic", body_area="calf", started_on=date(2026, 10, 20),
+            status="recovering", notes="user reported",
+        )
+        service_instance = service.ReturnToTrainingService()
+        plan = service_instance.assess(
+            injury=injury, pain=1, swelling=False, normal_daily_function=True,
+            stable_days=10, worsened_during_or_after=False, pain_next_day=1,
+        )
+        self.assertEqual(plan.stage, models.ReturnStage.RELOAD)
+        self.assertIsNone(plan.allowed_load_pct)
+        self.assertEqual(service_instance.progress(
+            current_stage=models.ReturnStage.RELOAD, pain=1, swelling=False,
+            normal_daily_function=True, stable_days=10,
+            worsened_during_or_after=False, pain_next_day=1,
+        ), models.ReturnStage.RELOAD)
+        worsened = service_instance.assess(
+            injury=injury, pain=1, swelling=False, normal_daily_function=True,
+            stable_days=10, worsened_during_or_after=True, pain_next_day=5,
+        )
+        self.assertEqual(worsened.stage, models.ReturnStage.PROTECT)
+        self.assertTrue(worsened.requires_professional_review)
 
 
 if __name__ == "__main__":

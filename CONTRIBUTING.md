@@ -13,7 +13,13 @@ python3 -m venv .venv
 .venv/bin/ruff check src tests scripts
 ```
 
-`pyright src` 可用于改动范围的类型检查；当前主分支仍有既存类型错误，暂不作为 CI 阻断条件。不要通过关闭检查来掩盖新错误。
+提交前还应运行 `.venv/bin/pyright src` 和 `.venv/bin/python scripts/check_product_contract.py`；两者已加入 CI 阻断检查。不要通过关闭检查来掩盖错误。
+
+## Git 与版本管理
+
+产品源码、Agent/Skill、数据库结构、合成测试和公开文档均由 Git 管理；普通用户的安装和日常使用不需要 Git。开发使用 `codex/<功能名>` 分支，经 PR 和 CI 合并至 `main`。版本发布绑定不可移动的 `V<版本>` 标签；安装包由对应标签构建，个人数据始终在仓库之外。
+
+版本字段、发布工作流与回退步骤见 [版本管理](docs/version-management.md)。
 
 测试和示例必须使用合成或可公开数据。不要提交真实运动记录、位置轨迹、身体数据、数据库、导出包、密码、Cookie、Token、模型密钥或包含这些信息的日志。提交前检查 `git status` 与待提交差异。涉及 Agent/Skill 的改动，请保留 `experience/manifest.json` 与宿主工具契约的一致性；所有 Skill 均在本仓库直接维护，变更时更新对应版本并校验工具契约。
 

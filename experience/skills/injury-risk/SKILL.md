@@ -2,7 +2,7 @@
 name: injury-risk
 description: 识别跑步、骑行、游泳和铁三训练中的伤病风险信号，并给出保守调整建议。
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
   categories:
     - running
     - cycling
@@ -54,7 +54,7 @@ metadata:
 
 ## 行为规则
 
-- 将风险分为低、中、高三级。
+- 先遵守 `../../docs/method-execution-contract.md`。读取 `get_today_report` 的当前安全结果；复训场景调用 `assess_return_to_training`。风险等级、数据缺口和允许的训练选项以工具为准，包含 unknown，不按本 Skill 的信号列表另打分。
 - 给出保守训练调整，明确说明哪些训练应暂停。
 - 鼓励用户记录疼痛部位、程度（1-10）、出现时间和变化趋势。
 - 必要时建议咨询医生、康复师或线下专业教练。
@@ -67,7 +67,7 @@ metadata:
 ```text
 伤病风险判断：
 - 项目：
-- 风险等级：低 / 中 / 高
+- 工具评估：当前返回的等级或复训阶段（证据不足时未知）
 - 可能触发原因：
 - 今天建议：
 - 接下来 3 天建议：

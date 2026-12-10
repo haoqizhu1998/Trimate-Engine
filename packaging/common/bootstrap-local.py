@@ -117,9 +117,17 @@ def configure_codex(python: Path, data_home: Path, path: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--host", choices=("codex", "workbuddy"), required=True)
+    parser.add_argument("--host", choices=("codex", "workbuddy", "deepseek-harness"), required=True)
     parser.add_argument("--cli", type=Path, required=True)
-    parser.add_argument("--data-home", type=Path, default=Path.home() / ".athlete-growth")
+    parser.add_argument("--workspace", type=Path)
+    parser.add_argument("--host-home", type=Path,
+                        default=Path(os.environ["TRIMATE_HOST_HOME"])
+                        if os.environ.get("TRIMATE_HOST_HOME") else None)
+    parser.add_argument("--dsh-home", type=Path)
+    parser.add_argument("--dsh-profile", default="desktop")
+    parser.add_argument("--data-home", type=Path, default=Path(os.environ.get(
+        "ATHLETE_GROWTH_HOME", str(Path.home() / ".athlete-growth")
+    )))
     args = parser.parse_args()
     cli = args.cli.expanduser().resolve()
     home = args.data_home.expanduser().resolve()
@@ -127,20 +135,38 @@ def main() -> int:
         parser.error("本地 Trimate CLI 不存在；先运行同包的系统安装脚本")
     try:
         created = ensure_profile(cli, home)
-        if args.host == "workbuddy":
-            result = _run(str(cli), "workbuddy-configure", "--data-home", str(home))
+        host_result = {}
+        probe_result = {}
+        if args.host in {"workbuddy", "deepseek-harness"}:
+            options = ["--host", args.host, "--data-home", str(home)]
+            if args.workspace is not None:
+                options.extend(["--workspace", str(args.workspace.expanduser().resolve())])
+            if args.host_home is not None:
+                options.extend(["--host-home", str(args.host_home.expanduser().resolve())])
+            if args.dsh_home is not None:
+                options.extend(["--dsh-home", str(args.dsh_home.expanduser().resolve())])
+            options.extend(["--dsh-profile", args.dsh_profile])
+            result = _run(str(cli), "host-configure", *options)
             if result.returncode:
-                raise RuntimeError("WorkBuddy MCP 配置失败：" + result.stderr.strip()[-500:])
+                raise RuntimeError("宿主工作区配置未完成：" + result.stderr.strip()[-500:])
+            host_result = json.loads(result.stdout)
+            probe = _run(str(cli), "host-check", *options)
+            if probe.returncode:
+                raise RuntimeError("本机 MCP 自检失败，请保留当前输出并重试")
+            probe_result = json.loads(probe.stdout)
+            if probe_result.get("mcp_runtime_verified") is not True:
+                raise RuntimeError("本机 MCP 未通过自检，不能报告安装完成")
             config_state = "configured"
         else:
             config_root = Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex")))
             config_state = configure_codex(
                 Path(sys.executable).absolute(), home, config_root / "config.toml"
             )
-    except (OSError, RuntimeError) as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
         return 1
     print(json.dumps({
+        **host_result, "local_mcp_probe": probe_result.get("mcp_runtime_verified", False),
         "ok": True, "host": args.host, "profile_created": created,
         "profile_ready": True, "mcp_config": config_state,
         "tool_verified": False, "host_reload_required": True,

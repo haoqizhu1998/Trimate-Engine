@@ -46,6 +46,24 @@ class FakeGateway:
 
 
 class CorosConnectorTests(unittest.TestCase):
+    def test_keeps_and_normalizes_more_than_200_laps(self) -> None:
+        class LongLapGateway(FakeGateway):
+            def call(self, tool: str, arguments: dict[str, object]) -> object:
+                if tool == "queryActivityLapData":
+                    return {"structuredContent": {"lapGroups": [{"laps": [
+                        {"durationSeconds": 300, "distanceMeters": 1000, "avgHr": 145}
+                        for _ in range(205)
+                    ]}]}}
+                return super().call(tool, arguments)
+
+        with TemporaryDirectory() as temporary:
+            connector = CorosConnector(home=Path(temporary), gateway=LongLapGateway())
+            batch = connector.sync(SyncWindow(date(2026, 10, 20), date(2026, 10, 20)), None)
+            activity = batch.records[0]
+            self.assertEqual(activity.canonical_payload["lap_count"], 205)
+            self.assertEqual(len(activity.canonical_payload["laps"]), 205)
+            self.assertEqual(activity.canonical_payload["laps"][200]["duration_min"], 5)
+
     def test_official_helper_installs_only_in_private_data_home(self) -> None:
         with TemporaryDirectory() as temporary:
             root = Path(temporary)

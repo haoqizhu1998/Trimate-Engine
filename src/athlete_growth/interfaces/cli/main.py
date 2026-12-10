@@ -78,13 +78,32 @@ def _build_parser() -> argparse.ArgumentParser:
     add_home(subcommands.add_parser(
         "workbuddy-unconfigure", help="remove only this product's WorkBuddy connector"
     ))
+    add_home(subcommands.add_parser(
+        "runtime-status", help="show actual engine, Agent and MCP contract versions"
+    ))
+    add_home(subcommands.add_parser(
+        "device-status", help="show cached on-demand queries separately from background policies"
+    ))
+    for operation in ("configure", "check", "unconfigure"):
+        host_command = subcommands.add_parser(
+            f"host-{operation}", help=f"{operation} a persistent user-facing Trimate host workspace"
+        )
+        host_command.add_argument(
+            "--host", choices=("deepseek-harness", "workbuddy"), required=True
+        )
+        host_command.add_argument("--workspace", type=Path)
+        host_command.add_argument("--host-home", type=Path,
+                                  help="alternate host configuration home for isolated setup")
+        host_command.add_argument("--dsh-home", type=Path)
+        host_command.add_argument("--dsh-profile", default="desktop")
+        add_home(host_command)
 
     automation_configure = subcommands.add_parser(
         "automation-configure",
         help="configure automatic device-source training updates",
     )
     automation_configure.add_argument(
-        "--source", choices=("garmin-cn", "garmin-global", "coros"), default="garmin-cn"
+        "--source", choices=("garmin-cn", "garmin-global", "coros", "zepp"), default="garmin-cn"
     )
     automation_configure.add_argument("--interval-minutes", type=int, default=30)
     automation_configure.add_argument("--lookback-days", type=int, default=3)
@@ -151,8 +170,14 @@ def _build_parser() -> argparse.ArgumentParser:
     notification_read.add_argument("notification_id", metavar="ID")
     add_home(notification_read)
 
-    import_parser = subcommands.add_parser("import-file", help="import CSV/JSON/TCX/FIT")
+    import_parser = subcommands.add_parser(
+        "import-file", help="import CSV/JSON/TCX/FIT or Apple Health ZIP/XML"
+    )
     import_parser.add_argument("path", type=Path)
+    import_parser.add_argument(
+        "--source", choices=("file", "suunto", "apple-health", "zepp", "huawei-health"),
+        default="file", help="provenance of a user-exported file; does not enable automatic sync",
+    )
     add_home(import_parser)
     running_stage = subcommands.add_parser(
         "running-form-stage", help="stage a private running video for asynchronous analysis"
@@ -176,7 +201,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     sync_parser = subcommands.add_parser("sync", help="sync a read-only device source")
     sync_parser.add_argument(
-        "--source", choices=("garmin-cn", "garmin-global", "coros"), default="garmin-cn"
+        "--source", choices=("garmin-cn", "garmin-global", "coros", "zepp"), default="garmin-cn"
     )
     sync_parser.add_argument("--start", type=date.fromisoformat)
     sync_parser.add_argument("--end", type=date.fromisoformat)
@@ -192,6 +217,22 @@ def _build_parser() -> argparse.ArgumentParser:
         help="persist long syncs in restart-safe chunks (1-28, default: 28)",
     )
     add_home(sync_parser)
+
+    device_query = subcommands.add_parser(
+        "device-query", help="query a locally authorized device bridge and save new records"
+    )
+    device_query.add_argument(
+        "--source", required=True,
+        choices=("suunto", "zepp", "huawei-health", "apple-health"),
+    )
+    device_query.add_argument("--start", required=True, type=date.fromisoformat)
+    device_query.add_argument("--end", required=True, type=date.fromisoformat)
+    add_home(device_query)
+    apple_connect = subcommands.add_parser(
+        "apple-health-hub-connect", help="link the local iPhone HealthKit bridge database"
+    )
+    apple_connect.add_argument("database", type=Path)
+    add_home(apple_connect)
 
     login_parser = subcommands.add_parser(
         "garmin-cn-login", help="authenticate to Garmin Connect China and cache a session"
@@ -279,6 +320,16 @@ def _build_parser() -> argparse.ArgumentParser:
     recovery.add_argument("--swelling", action="store_true")
     recovery.add_argument("--normal-daily-function", action="store_true")
     recovery.add_argument("--stable-days", type=int, default=0)
+    symptom_response = recovery.add_mutually_exclusive_group()
+    symptom_response.add_argument(
+        "--worsened-during-or-after", dest="worsened_during_or_after",
+        action="store_true", default=None,
+    )
+    symptom_response.add_argument(
+        "--no-worsening-during-or-after", dest="worsened_during_or_after",
+        action="store_false",
+    )
+    recovery.add_argument("--pain-next-day", type=int)
     recovery.add_argument("--notes", default="user reported")
     add_home(recovery)
 
@@ -289,6 +340,8 @@ def _build_parser() -> argparse.ArgumentParser:
     nutrition.add_argument("--race", action="store_true")
     nutrition.add_argument("--temperature", type=float)
     nutrition.add_argument("--sweat-rate", type=int)
+    nutrition.add_argument("--rehearsed-fluid-ml-per-hour", type=int)
+    nutrition.add_argument("--rehearsed-sodium-mg-per-hour", type=int)
     nutrition.add_argument("--preference", action="append")
     nutrition.add_argument("--allergy", action="append")
     add_home(nutrition)
