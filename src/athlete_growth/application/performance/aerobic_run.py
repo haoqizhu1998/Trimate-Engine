@@ -472,29 +472,44 @@ def analyze_aerobic_run(
         "independent_halves": independent_halves,
     }
     dimensions["late_endurance_maintenance"].update(status=late_status, evidence=evidence)
+    stable_output = cv is not None and cv <= 5 and speed_delta is not None and abs(speed_delta) <= 3
+    decoupling_checks = {
+        "explicit_main_required": explicit_main,
+        "timestamped_trace_required": from_trace,
+        "evidence_incomplete_or_invalid": not broken,
+        "independent_half_observations_required": independent_halves,
+        "selected_interval_too_short": total_seconds >= 1200,
+        "environment_not_comparable": not confounded,
+        "terrain_coverage_insufficient": terrain_known,
+        "temperature_coverage_insufficient": temperature_known,
+        "heart_rate_coverage_insufficient": hr_coverage >= 99.9,
+        "output_not_stable": stable_output,
+        "speed_or_heart_rate_missing": bool(
+            speed_a and speed_b and number(early, "avg_hr") and number(late, "avg_hr")
+        ),
+    }
+    unmet_conditions = [reason for reason, satisfied in decoupling_checks.items() if not satisfied]
     decoupling: dict[str, object] = {
         "status": "not_assessed",
         "difference_percent": None,
         "rule": "requires explicit main, complete trace HR, independent halves and comparable "
-        "environment; no 5% pass line",
+        "environment and output; no 5% decoupling pass line",
+        "unmet_conditions": unmet_conditions,
+        "eligibility": {
+            "selected_elapsed_sec": total_seconds,
+            "minimum_selected_elapsed_sec": 1200,
+            "output_speed_cv_percent": cv,
+            "maximum_output_speed_cv_percent": 5,
+            "early_late_speed_change_percent": speed_delta,
+            "maximum_absolute_speed_change_percent": 3,
+            "heart_rate_coverage_percent": hr_coverage,
+            "minimum_heart_rate_coverage_percent": 99.9,
+            "interpretation": "engineering comparability gates; not physiological standards",
+        },
     }
-    if (
-        explicit_main
-        and from_trace
-        and not broken
-        and independent_halves
-        and total_seconds >= 1200
-        and not confounded
-        and terrain_known
-        and temperature_known
-        and hr_coverage >= 99.9
-        and speed_a
-        and speed_b
-        and number(early, "avg_hr")
-        and number(late, "avg_hr")
-    ):
-        first = speed_a / cast(float, early["avg_hr"])
-        second = speed_b / cast(float, late["avg_hr"])
+    if not unmet_conditions:
+        first = cast(float, speed_a) / cast(float, early["avg_hr"])
+        second = cast(float, speed_b) / cast(float, late["avg_hr"])
         decoupling.update(
             status="calculated",
             difference_percent=round((first - second) / first * 100, 3),
@@ -514,7 +529,7 @@ def analyze_aerobic_run(
         }
     return {
         "profile": "aerobic_continuous_run",
-        "profile_version": "1.0",
+        "profile_version": "1.1",
         "intensity_attribute": "not_physiologically_confirmed",
         "core_dimension_order": list(CORE),
         "core_dimensions": dimensions,

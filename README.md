@@ -20,7 +20,7 @@ GPT/Codex、DeepSeek Harness、WorkBuddy、Coze 是平行的对话载体；佳�
 
 当前源码另有只读方法检索 `get_method_context` / `athlete-growth method-context`（能力契约 1.27），用于给分析补齐方法原文、条件和引用；已做本机 CLI/MCP 与打包验证，尚未加入历史 V1.19.0 安装包。使用与评测见[方法检索文档](docs/method-knowledge-retrieval.md)。
 
-本分支包含 V1.20.0 有氧持续跑开发升级：强度控制、过程稳定性、后程耐力维持三项同等核心评价，附时间对齐、覆盖及可比性证据。当前公开 Release 与 GitHub 链接安装仍为 V1.19.0；开发包用于单独验收，尚未替换公开版本。
+本分支包含 V1.20.1 有氧持续跑开发升级：强度控制、过程稳定性、后程耐力维持三项同等核心评价，附时间对齐、覆盖及可比性证据。当前公开 Release 与 GitHub 链接安装仍为 V1.19.0；开发包用于单独验收，尚未替换公开版本。
 
 阶段 0–5 的本地功能和自动化测试已完成到仓库现有范围。阶段 5.5 已实现以下本地自动闭环：
 
@@ -73,7 +73,7 @@ Garmin/设备先把数据上传到产品可访问的来源
 
 ## 安装与初始化
 
-面向朋友的 ZIP 见 [GitHub 发布页](https://github.com/haoqizhu1998/Trimate-Engine/releases)；当前源码可在本地构建 `Trimate-V1.20.0.zip`。由具备本机执行能力的 DeepSeek Harness、WorkBuddy 或 GPT/Codex 对话识别入口并开始引导；本机数据连接与自动同步仍需宿主具备本机执行能力并由用户授权。包内的 Windows/Mac 安装文件及使用边界见 [普通用户交付](docs/workbuddy-consumer-install.md)。下面是源码开发安装步骤。
+面向朋友的 ZIP 见 [GitHub 发布页](https://github.com/haoqizhu1998/Trimate-Engine/releases)；当前源码可在本地构建 `Trimate-V1.20.1.zip`。由具备本机执行能力的 DeepSeek Harness、WorkBuddy 或 GPT/Codex 对话识别入口并开始引导；本机数据连接与自动同步仍需宿主具备本机执行能力并由用户授权。包内的 Windows/Mac 安装文件及使用边界见 [普通用户交付](docs/workbuddy-consumer-install.md)。下面是源码开发安装步骤。
 
 日报、周报和每日决策预览可展示夜间 HRV 的最近一晚与滚动对比；测量口径、样本要求和训练解释边界见 [HRV 方法](experience/docs/hrv-recovery-methodology.md)。
 

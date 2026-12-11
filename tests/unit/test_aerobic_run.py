@@ -298,6 +298,43 @@ class AerobicRunTests(unittest.TestCase):
         self.assertNotIn("passed", p["decoupling"])
         self.assertNotIn("economy_improved", json.dumps(p))
 
+    def test_progressive_output_does_not_become_a_decoupling_result(self):
+        data, trace = fixture(late_speed=4)
+        p, _ = self.profile(data, trace, {"main_start_sec": 0, "main_end_sec": 3600})
+        self.assertEqual(p["decoupling"]["status"], "not_assessed")
+        self.assertIsNone(p["decoupling"]["difference_percent"])
+        self.assertIn("output_not_stable", p["decoupling"]["unmet_conditions"])
+        self.assertGreater(
+            p["core_dimensions"]["late_endurance_maintenance"]["evidence"]["output_change_percent"],
+            30,
+        )
+
+    def test_equal_half_averages_cannot_hide_large_output_fluctuations(self):
+        data, trace = fixture()
+        for i, row in enumerate(trace.value["analysis_intervals"]):
+            row["distance_m"] = 10 if i % 2 else 50
+        p, _ = self.profile(data, trace, {"main_start_sec": 0, "main_end_sec": 3600})
+        self.assertEqual(p["decoupling"]["status"], "not_assessed")
+        self.assertIn("output_not_stable", p["decoupling"]["unmet_conditions"])
+        self.assertEqual(
+            p["core_dimensions"]["late_endurance_maintenance"]["evidence"]["output_change_percent"],
+            0,
+        )
+
+    def test_decoupling_explains_actual_unmet_conditions(self):
+        data, trace = fixture(late_temp=27)
+        p, _ = self.profile(data, trace)
+        self.assertIn("explicit_main_required", p["decoupling"]["unmet_conditions"])
+        self.assertIn("environment_not_comparable", p["decoupling"]["unmet_conditions"])
+        self.assertNotIn("heart_rate_coverage_insufficient", p["decoupling"]["unmet_conditions"])
+
+    def test_assessed_decoupling_exposes_passed_eligibility_without_fitness_score(self):
+        data, trace = fixture(late_hr=147)
+        p, _ = self.profile(data, trace, {"main_start_sec": 0, "main_end_sec": 3600})
+        self.assertEqual(p["decoupling"]["unmet_conditions"], [])
+        self.assertEqual(p["decoupling"]["eligibility"]["output_speed_cv_percent"], 0)
+        self.assertNotIn("fitness_score", p["decoupling"])
+
     def test_unsegmented_run_does_not_invent_warmup_or_main_set(self):
         p, _ = self.profile()
         self.assertEqual(p["scope"]["source"], "full_recorded_run_unsegmented")

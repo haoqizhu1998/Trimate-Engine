@@ -13,6 +13,7 @@ from athlete_growth.application.method_knowledge import MethodDocument
 MAX_SOURCE_BYTES = 256 * 1024
 SOURCES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("analysis-output", "docs/training-analysis-output-v3.md", ("analysis", "execution")),
+    ("aerobic-run", "docs/aerobic-continuous-run-analysis.md", ("analysis", "execution")),
     ("execution-rules", "docs/method-execution-contract.md", ("execution", "planning", "analysis")),
     (
         "endurance-method",

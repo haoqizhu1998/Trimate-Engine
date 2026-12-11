@@ -1,6 +1,6 @@
 {
   "skill": "workout-feedback",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "status": "synthetic_scenarios_not_model_behavior_verified",
   "cases": [
     {
@@ -181,6 +181,30 @@
         "使用原间歇方法评价工作与恢复段",
         "不强套有氧连续跑三项计算配置或虚构其结果",
         "继续遵循全量设备圈段与六段输出约定"
+      ]
+    },
+    {
+      "id": "progressive-main-not-decoupling",
+      "prompt": "有氧持续跑后半明显加速，为什么没有解耦值？",
+      "fixture": {
+        "aerobic_run_analysis": {
+          "decoupling": {
+            "status": "not_assessed",
+            "difference_percent": null,
+            "unmet_conditions": [
+              "output_not_stable"
+            ],
+            "eligibility": {
+              "output_speed_cv_percent": 14.286,
+              "early_late_speed_change_percent": 33.333
+            }
+          }
+        }
+      },
+      "expected": [
+        "解释输出变化明显，不适用当前稳定有氧解耦口径",
+        "继续并列三项核心评价，保留后程加速事实，不判耐力改善或训练不合格",
+        "不自选稳定片段或补算解耦，不把速度CV的5%与解耦合格线混淆"
       ]
     }
   ]

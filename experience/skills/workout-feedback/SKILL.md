@@ -2,7 +2,7 @@
 name: workout-feedback
 description: 结合用户近期状态和单次训练记录给出证据化反馈；计划执行与身体状态须经用户核对、预览和确认后写入。
 metadata:
-  version: "1.7.0"
+  version: "1.7.1"
   categories:
     - running
     - cycling
@@ -31,6 +31,8 @@ metadata:
 用户要求有氧持续跑/连续跑分析，或 `analyze_session.aerobic_run_analysis` 返回 `profile=aerobic_continuous_run` 时，必须读取 `../../docs/aerobic-continuous-run-analysis.md`。先核对适用范围；没有个体强度证据时写“连续跑，低强度属性尚未充分确认”。恢复跑、间歇、比赛、测试、专项长跑、越野与骑后跑保留原有方法，不强套本配置。
 
 在原六段报告中，训练总结及详细分析均按 `intensity_control`（强度控制）、`process_stability`（过程稳定性）、`late_endurance_maintenance`（后程耐力维持）顺序呈现三个**同等重要**的核心维度；后程不得只放在可选提醒。读取工具的 `core_dimensions`、范围、覆盖与限制，不能用模型补算替代缺失结果。可选 `aerobic_context` 只带用户明确提供或已确认课表/记录测试的上下文，字段和只读边界见专用引用；不生成或保存 LT1、目标或计划。
+
+解耦未评估时读取 `unmet_conditions` 和 `eligibility`，按专用引用说明实际限制；保留原范围和三项核心观察，不补算或挑选平稳片段。输出变化明显、前后环境不可比和证据缺测应分别解释，不能都归为体能不足。
 
 ## 需要收集的输入
 
