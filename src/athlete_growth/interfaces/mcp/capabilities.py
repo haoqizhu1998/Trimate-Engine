@@ -12,6 +12,7 @@ from athlete_growth.interfaces.host import capabilities as host
 from athlete_growth.interfaces.host import execution as execution_host
 from athlete_growth.interfaces.host import growth as growth_host
 from athlete_growth.interfaces.host import memory as memory_host
+from athlete_growth.interfaces.host import method_knowledge as method_host
 from athlete_growth.interfaces.host import periodic as periodic_host
 from athlete_growth.interfaces.host import preferences as preference_host
 from athlete_growth.interfaces.host import running_form as running_form_host
@@ -27,6 +28,18 @@ def call_tool(name: str, arguments: Mapping[str, object], data_home: Path) -> di
     _, properties, required, _ = spec
     if set(arguments) - set(properties) or set(required) - set(arguments):
         raise ValueError("unsupported or missing tool argument")
+    if name == "get_method_context":
+        related = arguments.get("related_queries", [])
+        if (not isinstance(related, list) or len(related) > 3
+                or any(not isinstance(item, str) or not 1 <= len(item.strip()) <= 200
+                       for item in related)):
+            raise ValueError("invalid method-context query or bounds")
+        return method_host.method_context(
+            _str(arguments, "query"), related_queries=tuple(str(q) for q in related),
+            topic=_str(arguments, "topic") if "topic" in arguments else None,
+            max_chars=_optional_int(arguments, "max_chars", 12000),
+            limit=_optional_int(arguments, "limit", 5),
+        )
     if name == "get_runtime_status":
         from athlete_growth.interfaces.host.runtime_status import runtime_status
         return runtime_status()

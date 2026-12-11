@@ -1,0 +1,206 @@
+{
+  "version": "2026-12-10-dev1",
+  "partition": "development",
+  "cases": [
+    {
+      "id": "D01",
+      "query": "只看一晚的恢复数字就能决定今天要不要加量吗",
+      "expected": [
+        {
+          "path": "experience/docs/hrv-recovery-methodology.md",
+          "heading_contains": "证据边界"
+        }
+      ]
+    },
+    {
+      "id": "D02",
+      "query": "夜间观测和最近几天的基线怎样放在一起解释",
+      "expected": [
+        {
+          "path": "experience/docs/hrv-recovery-methodology.md",
+          "heading_contains": "Trimate 当前实现"
+        }
+      ]
+    },
+    {
+      "id": "D03",
+      "query": "昨天练了不止一项，分段数据很多，回答应该怎样才算完整",
+      "expected": [
+        {
+          "path": "experience/docs/training-analysis-output-v3.md",
+          "heading_contains": "昨日或单次训练"
+        }
+      ]
+    },
+    {
+      "id": "D04",
+      "query": "后半程心率变了，写原因时可以直接归因为疲劳吗",
+      "expected": [
+        {
+          "path": "experience/docs/training-analysis-output-v3.md",
+          "heading_contains": "昨日或单次训练"
+        }
+      ]
+    },
+    {
+      "id": "D05",
+      "query": "没有已确认目标时，日报的目标和建议两栏怎么写",
+      "expected": [
+        {
+          "path": "experience/docs/training-analysis-output-v3.md",
+          "heading_contains": "今日分析"
+        }
+      ]
+    },
+    {
+      "id": "D06",
+      "query": "只拿到一本书的目录，就能说它支持具体训练剂量吗",
+      "expected": [
+        {
+          "path": "experience/docs/endurance-training-evidence-base.md",
+          "heading_contains": "框架来源"
+        }
+      ]
+    },
+    {
+      "id": "D07",
+      "query": "临时没空想挪一次课，这种调整按什么流程讨论",
+      "expected": [
+        {
+          "path": "experience/skills/training-plan/references/adjustment-and-safety.md",
+          "heading_contains": "常规调整"
+        }
+      ]
+    },
+    {
+      "id": "D08",
+      "query": "一周结束后，下周的建议需要哪些本周反馈",
+      "expected": [
+        {
+          "path": "experience/skills/training-plan/references/adjustment-and-safety.md",
+          "heading_contains": "周度调整输入"
+        }
+      ]
+    },
+    {
+      "id": "D09",
+      "query": "比较长的备赛安排要怎么分阶段，不应一次锁死后面所有周吧",
+      "expected": [
+        {
+          "path": "experience/skills/training-plan/references/periodization.md",
+          "heading_contains": "阶段结构"
+        }
+      ]
+    },
+    {
+      "id": "D10",
+      "query": "设备上的负荷和自己感到的累，可以混成一个分数吗",
+      "expected": [
+        {
+          "path": "experience/docs/endurance-training-methodology.md",
+          "heading_contains": "6. 训练负荷与恢复"
+        }
+      ]
+    },
+    {
+      "id": "D11",
+      "query": "跑步和骑行的强度锚点怎么区分，不能直接用同一组区间吧",
+      "expected": [
+        {
+          "path": "experience/docs/endurance-training-methodology.md",
+          "heading_contains": "5. 强度体系"
+        }
+      ]
+    },
+    {
+      "id": "D12",
+      "query": "长课的饮水和钠量没演练过时，产品会怎么处理",
+      "expected": [
+        {
+          "path": "experience/docs/fueling-methodology.md",
+          "heading_contains": ""
+        }
+      ]
+    },
+    {
+      "id": "D13",
+      "query": "分项时间换算出来以后就算预测了比赛成绩吗",
+      "expected": [
+        {
+          "path": "experience/docs/race-execution-methodology.md",
+          "heading_contains": ""
+        }
+      ]
+    },
+    {
+      "id": "D14",
+      "query": "病后想恢复训练，缺了活动后的反应该怎么判断",
+      "expected": [
+        {
+          "path": "experience/docs/return-to-training-methodology.md",
+          "heading_contains": ""
+        }
+      ]
+    },
+    {
+      "id": "D15",
+      "query": "数据断了、主观反馈也没有时，身体评估的信心从哪来",
+      "expected": [
+        {
+          "path": "experience/skills/body-assessment/references/data-and-confidence.md",
+          "heading_contains": ""
+        }
+      ]
+    },
+    {
+      "id": "D16",
+      "query": "最近训练多了，能直接说个人能力提高了吗",
+      "expected": [
+        {
+          "path": "experience/skills/body-assessment/references/metrics-and-trends.md",
+          "heading_contains": "分开判断四件事"
+        }
+      ]
+    },
+    {
+      "id": "D17",
+      "query": "工具叫预览就一定完全不写东西吗，正式保存又怎么确认",
+      "expected": [
+        {
+          "path": "experience/docs/method-execution-contract.md",
+          "heading_contains": "执行约定"
+        }
+      ]
+    },
+    {
+      "id": "D18",
+      "query": "室内单车和泳池的反馈应当和室外跑步用同一套字段吗",
+      "expected": [
+        {
+          "path": "experience/docs/supported-sports.md",
+          "heading_contains": ""
+        }
+      ]
+    },
+    {
+      "id": "D19",
+      "query": "跑姿视频缺少姿态模型时，有什么内容可以说、什么内容不能评价",
+      "expected": [
+        {
+          "path": "experience/docs/running-form-evidence-policy.md",
+          "heading_contains": ""
+        }
+      ]
+    },
+    {
+      "id": "D20",
+      "query": "刚开始聊目标和比赛，训练计划需要一次问完所有信息吗",
+      "expected": [
+        {
+          "path": "experience/skills/training-plan/references/intake-and-data.md",
+          "heading_contains": ""
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,162 @@
+{
+  "D01": {
+    "original_query": "只看一晚的恢复数字就能决定今天要不要加量吗",
+    "topic": "recovery",
+    "related_queries": [
+      "HRV 单一指标 训练准备度 缺口"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D02": {
+    "original_query": "夜间观测和最近几天的基线怎样放在一起解释",
+    "topic": "recovery",
+    "related_queries": [
+      "夜间HRV 七天 前期基线 有效夜数"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D03": {
+    "original_query": "昨天练了不止一项，分段数据很多，回答应该怎样才算完整",
+    "topic": "analysis",
+    "related_queries": [
+      "昨日 多活动 圈段 分页 完整展示"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D04": {
+    "original_query": "后半程心率变了，写原因时可以直接归因为疲劳吗",
+    "topic": "analysis",
+    "related_queries": [
+      "原因分析 已观察关联 可能因素 待验证"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D05": {
+    "original_query": "没有已确认目标时，日报的目标和建议两栏怎么写",
+    "topic": "analysis",
+    "related_queries": [
+      "今日分析 已保存目标 缺失 未来建议"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D06": {
+    "original_query": "只拿到一本书的目录，就能说它支持具体训练剂量吗",
+    "topic": "planning",
+    "related_queries": [
+      "教材目录 公开节选 证据范围 限制"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D07": {
+    "original_query": "临时没空想挪一次课，这种调整按什么流程讨论",
+    "topic": "planning",
+    "related_queries": [
+      "临时改课 常规调整 预览 确认"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D08": {
+    "original_query": "一周结束后，下周的建议需要哪些本周反馈",
+    "topic": "planning",
+    "related_queries": [
+      "周度复盘 下周调整 输入 反馈"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D09": {
+    "original_query": "比较长的备赛安排要怎么分阶段，不应一次锁死后面所有周吧",
+    "topic": "planning",
+    "related_queries": [
+      "周期化 阶段结构 逐周复核"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D10": {
+    "original_query": "设备上的负荷和自己感到的累，可以混成一个分数吗",
+    "topic": "load",
+    "related_queries": [
+      "训练负荷 内外负荷 主观恢复 同口径"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D11": {
+    "original_query": "跑步和骑行的强度锚点怎么区分，不能直接用同一组区间吧",
+    "topic": "load",
+    "related_queries": [
+      "强度体系 阈值 FTP CSS 个人锚点"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D12": {
+    "original_query": "长课的饮水和钠量没演练过时，产品会怎么处理",
+    "topic": "nutrition",
+    "related_queries": [
+      "补给 已演练 饮水 钠 缺失"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D13": {
+    "original_query": "分项时间换算出来以后就算预测了比赛成绩吗",
+    "topic": "race",
+    "related_queries": [
+      "赛事分项 时间核算 目标 预测边界"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D14": {
+    "original_query": "病后想恢复训练，缺了活动后的反应该怎么判断",
+    "topic": "recovery",
+    "related_queries": [
+      "复训 活动中 活动后 次日反应 未知"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D15": {
+    "original_query": "数据断了、主观反馈也没有时，身体评估的信心从哪来",
+    "topic": "analysis",
+    "related_queries": [
+      "数据质量 新鲜度 缺失 评估信心"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D16": {
+    "original_query": "最近训练多了，能直接说个人能力提高了吗",
+    "topic": "load",
+    "related_queries": [
+      "训练暴露 能力趋势 可比测试 评估"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D17": {
+    "original_query": "工具叫预览就一定完全不写东西吗，正式保存又怎么确认",
+    "topic": "execution",
+    "related_queries": [
+      "预览 草案 正式状态 版本 确认"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D18": {
+    "original_query": "室内单车和泳池的反馈应当和室外跑步用同一套字段吗",
+    "topic": "analysis",
+    "related_queries": [
+      "支持项目 跑步 骑行 游泳 分项模块"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D19": {
+    "original_query": "跑姿视频缺少姿态模型时，有什么内容可以说、什么内容不能评价",
+    "topic": "running_form",
+    "related_queries": [
+      "跑姿 姿态模型 可见证据 未评估"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  },
+  "D20": {
+    "original_query": "刚开始聊目标和比赛，训练计划需要一次问完所有信息吗",
+    "topic": "planning",
+    "related_queries": [
+      "训练计划 输入分层 渐进式 赛事"
+    ],
+    "reason": "按原问题的项目概念和边界规划检索，不补个人事实。"
+  }
+}

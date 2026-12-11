@@ -21,6 +21,7 @@ from athlete_growth.adapters.storage import (
 )
 from athlete_growth.application import initialize_profile
 from athlete_growth.application.automation import NotificationMode
+from athlete_growth.application.method_knowledge import TOPICS
 from athlete_growth.domain.athlete import UnitSystem
 from athlete_growth.interfaces.cli import commands
 
@@ -38,6 +39,14 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Local-first personal training analysis and growth toolkit",
     )
     subcommands = parser.add_subparsers(dest="command", required=True)
+    method_parser = subcommands.add_parser(
+        "method-context", help="read public product method references"
+    )
+    method_parser.add_argument("--query", required=True)
+    method_parser.add_argument("--related-query", action="append", default=[])
+    method_parser.add_argument("--topic", choices=TOPICS)
+    method_parser.add_argument("--max-chars", type=int, default=12000)
+    method_parser.add_argument("--limit", type=int, default=5)
     init_parser = subcommands.add_parser("init", help="initialize a local profile")
     init_parser.add_argument("--name", required=True, help="profile display name")
     init_parser.add_argument(
@@ -365,6 +374,18 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    if args.command == "method-context":
+        from athlete_growth.interfaces.host.method_knowledge import method_context
+        try:
+            result = method_context(
+                args.query, related_queries=tuple(args.related_query), topic=args.topic,
+                max_chars=args.max_chars, limit=args.limit,
+            )
+        except (ValueError, OSError) as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
+        print(json.dumps(result, ensure_ascii=False))
+        return 0 if result["status"] in {"ready", "no_match"} else 1
     home = args.data_home.expanduser().resolve()
     registry = ProfileRegistry(home / "config.toml")
 

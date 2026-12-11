@@ -18,6 +18,8 @@ GPT/Codex、DeepSeek Harness、WorkBuddy、Coze 是平行的对话载体；佳�
 
 ## 当前状态
 
+当前源码另有只读方法检索 `get_method_context` / `athlete-growth method-context`（能力契约 1.27），用于给分析补齐方法原文、条件和引用；已做本机 CLI/MCP 与打包验证，尚未加入历史 V1.19.0 安装包。使用与评测见[方法检索文档](docs/method-knowledge-retrieval.md)。
+
 本分支包含 V1.20.0 有氧持续跑开发升级：强度控制、过程稳定性、后程耐力维持三项同等核心评价，附时间对齐、覆盖及可比性证据。当前公开 Release 与 GitHub 链接安装仍为 V1.19.0；开发包用于单独验收，尚未替换公开版本。
 
 阶段 0–5 的本地功能和自动化测试已完成到仓库现有范围。阶段 5.5 已实现以下本地自动闭环：

@@ -8,14 +8,13 @@ import re
 import shutil
 from pathlib import Path
 
+from athlete_growth.experience import experience_root
 from athlete_growth.interfaces.host.catalog import CAPABILITIES, CAPABILITY_VERSION
 from athlete_growth.interfaces.mcp.server import tool_catalog
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 SOURCE_ROOT = PACKAGE_DIR.parents[2]
-EXPERIENCE = PACKAGE_DIR / "assets"
-if not EXPERIENCE.is_dir():
-    EXPERIENCE = SOURCE_ROOT / "experience"
+EXPERIENCE = experience_root()
 SEMVER = re.compile(r"\d+\.\d+\.\d+\Z")
 IDENTIFIER = re.compile(r"[a-z][a-z0-9-]*\Z")
 
