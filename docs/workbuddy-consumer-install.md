@@ -28,6 +28,6 @@ uv build --wheel --out-dir dist/wheels
 
 该检查使用隔离的应用、数据和宿主配置目录，不修改 `HOME`。它解压 ZIP、实际安装及再次安装引擎，验证两个宿主的配置保留和打包后 MCP 的握手；需要联网下载公开依赖。它不能替代 Windows、真实客户端和设备账号验收。工作区与命令见 [宿主安装](../experience/docs/host-installation.md)。
 
-连接本机后可调用 `get_runtime_status` 检查实际引擎/Agent/能力契约及工具清单；也可运行 `athlete-growth runtime-status`。本分支开发包预期为引擎 0.21.0、Agent 1.20.0、能力契约 1.27、70 个工具；公开 V1.19.0 包仍为引擎 0.20.0、Agent 1.19.0、能力契约 1.26、70 个工具。工具存在不能替代宿主常驻指令和真实设备授权验收。
+连接本机后可调用 `get_runtime_status` 检查实际引擎/Agent/能力契约及工具清单；也可运行 `athlete-growth runtime-status`。2026-12-11 主工作区整合开发包（`dist/development/Trimate-V1.20.0.zip`）预期为引擎 0.21.0、Agent 1.20.0、能力契约 1.27、71 个工具，包含只读方法检索；此前独立有氧跑分支包为 70 个工具。公开 V1.19.0 包仍为引擎 0.20.0、Agent 1.19.0、能力契约 1.26、70 个工具。工具存在不能替代宿主常驻指令和真实设备授权验收。
 
 本分支新增有氧持续跑方法属于 V1.20.0 开发版，公开 GitHub Release/INSTALL 入口仍固定 V1.19.0，需经新的发布流程后更新。
