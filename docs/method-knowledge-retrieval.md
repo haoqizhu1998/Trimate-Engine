@@ -75,7 +75,7 @@ MCP 的同等输入：
 
 覆盖指 **实际上下文中包含期望来源的完整章节与正文**，核对真实字节摘要、范围和字符预算。8 个边界题的成绩只证明返回方法引用、无个人数据与执行权限，**不是模型拒答率或临床安全有效性**。宿主语义规划贡献单列，成绩不代表 Tool 自身具有自动语义理解能力。小样本、目标来源人工标注和宿主计划成本未计量，不能外推完整回答准确率、个人训练效果或跨模型表现。
 
-复现输入放在 `tests/fixtures/method_knowledge_*.json`，验收证据见 [`outputs/method-knowledge-2026-12-10`](../outputs/method-knowledge-2026-12-10/acceptance.md)。当前封存集已经打开，应作为回归集；下一轮调参必须另建未见保留集。
+复现输入放在 `tests/fixtures/method_knowledge_*.json`，可用下方命令重新评测。`outputs/` 中的本地验收记录不随仓库分发。当前封存集已经打开，应作为回归集，下一轮调参必须另建未见保留集。
 
 ```bash
 .venv/bin/python scripts/evaluate_method_knowledge.py \

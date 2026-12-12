@@ -11,7 +11,6 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from athlete_growth.application.calibration import SportCalibrationService
-from athlete_growth.application.performance.service import normalize_sport
 from athlete_growth.application.plan.adjustments import adjust_upcoming_session
 from athlete_growth.application.plan.blocks import (
     add_progression_envelope,
@@ -27,6 +26,7 @@ from athlete_growth.application.report.training_week import summarize_training_w
 from athlete_growth.domain.goals import Goal, GoalType, detect_conflicts
 from athlete_growth.domain.records import CanonicalRecord, JsonValue
 from athlete_growth.domain.safety import RiskLevel
+from athlete_growth.domain.sports import normalize_sport
 from athlete_growth.domain.training import PlannedSession, TrainingConstraints, TrainingPlan
 from athlete_growth.ports.activity_context import ActivityContextReader
 from athlete_growth.ports.planning import PlanningDraft, PlanningDraftRepository

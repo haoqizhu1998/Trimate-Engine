@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import subprocess
 
-from athlete_growth.application.automation.models import UserNotification
+from athlete_growth.domain.automation import UserNotification
 
 _DISPLAY_NOTIFICATION = """on run argv
     display notification (item 2 of argv) with title (item 1 of argv)

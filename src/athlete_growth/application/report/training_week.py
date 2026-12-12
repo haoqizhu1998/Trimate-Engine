@@ -5,7 +5,8 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from athlete_growth.application.performance.service import EndurancePerformanceService
+from athlete_growth.application.performance.activity_evidence import ActivityEvidence
+from athlete_growth.application.performance.session_analysis import evaluate_execution
 from athlete_growth.domain.records import CanonicalRecord
 from athlete_growth.ports.activity_context import ActivityContextReader
 from athlete_growth.ports.repositories import CanonicalRecordRepository
@@ -28,26 +29,25 @@ def summarize_training_week(
     timezone = ZoneInfo(timezone_name)
     today = (now or datetime.now(UTC)).astimezone(timezone).date()
     start_date = end_date - timedelta(days=6)
+    history = records.list_current(athlete_id, kind="activity")
     activities = sorted(
         (
-            item for item in records.list_current(athlete_id, kind="activity")
+            item for item in history
             if start_date <= item.occurred_at.astimezone(timezone).date() <= end_date
         ),
         key=lambda item: (item.occurred_at, item.record_id),
     )
-    performance = EndurancePerformanceService(
-        athlete_id, records, timezone_name=timezone_name, context_reader=context_reader
-    )
     workouts: list[dict[str, object]] = []
     for activity in activities[:_MAX_WORKOUTS]:
-        result = performance.analyze_session(activity.record_id)
-        card = result["type_specific_execution"]
-        assert isinstance(card, dict)
+        context = context_reader.read(activity) if context_reader else {}
+        evidence = ActivityEvidence.prepare(activity, context)
+        result = evaluate_execution(evidence, history)
+        card = result.card
         workouts.append({
             "activity_id": activity.record_id,
             "date": activity.occurred_at.astimezone(timezone).date().isoformat(),
-            "sport": result["sport"],
-            "summary": result["summary"],
+            "sport": evidence.sport,
+            "summary": result.summary,
             "identified_type": card["type"],
             "type_source": card["source"],
             "execution_judgement": card["judgement"],

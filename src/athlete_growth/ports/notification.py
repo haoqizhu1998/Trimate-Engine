@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from athlete_growth.application.automation.models import UserNotification
+from athlete_growth.domain.automation import UserNotification
 
 
 class NotificationSink(Protocol):

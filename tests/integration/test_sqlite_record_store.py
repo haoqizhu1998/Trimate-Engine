@@ -6,12 +6,39 @@ import warnings
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from athlete_growth.adapters.storage import sqlite_records
+from athlete_growth.application.performance import EndurancePerformanceService
 from athlete_growth.domain.records import CanonicalRecord, EvidenceRef
 
 
 class SQLiteRecordStoreTests(unittest.TestCase):
+    def test_detail_and_pages_only_fetch_current_owned_activity(self) -> None:
+        with TemporaryDirectory() as directory:
+            store = sqlite_records.SQLiteRecordStore(Path(directory) / "athlete.sqlite3")
+            service = EndurancePerformanceService("synthetic", store)
+            ids = []
+            for athlete, kind in (
+                ("synthetic", "activity"), ("other", "activity"), ("synthetic", "stress")
+            ):
+                record = CanonicalRecord.create(
+                    athlete_id=athlete, kind=kind, occurred_at=datetime(2026, 1, 1, tzinfo=UTC),
+                    data={"sport": "running", "laps": [{"distance_m": 1000}]},
+                )
+                store.save(record)
+                ids.append(record.record_id)
+            with patch.object(store, "list_current", side_effect=AssertionError("full scan")):
+                self.assertEqual(service.get_activity_detail(ids[0])["record_id"], ids[0])
+                self.assertEqual(service.get_activity_segment_page(ids[0])["total_segments"], 1)
+                store.retire(ids[0])
+                for record_id in ids:
+                    for read in (service.get_activity_detail, service.get_activity_segment_page):
+                        with self.assertRaisesRegex(
+                            ValueError, "current activity record not found"
+                        ):
+                            read(record_id)
+
     def test_save_is_idempotent_and_lists_current_records(self) -> None:
         store_type = getattr(sqlite_records, "SQLiteRecordStore", None)
         self.assertIsNotNone(store_type)

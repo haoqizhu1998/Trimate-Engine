@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from athlete_growth.adapters.storage.vault import VaultLayout
+from athlete_growth.application.vault import VaultLayout
 
 
 @dataclass(frozen=True, slots=True)

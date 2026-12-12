@@ -3,8 +3,10 @@ from __future__ import annotations
 import json
 import unittest
 from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
 
 from athlete_growth.application.performance import EndurancePerformanceService
+from athlete_growth.application.report.training_week import summarize_training_week
 from athlete_growth.domain.records import CanonicalRecord
 
 
@@ -83,6 +85,66 @@ def service(data, trace=None):
 
 
 class AerobicRunTests(unittest.TestCase):
+    def test_report_marks_fit_series_only_when_used(self):
+        data, trace = fixture()
+        data["recorded_sample_count"] = 361
+        for reader, used in ((trace, True), (None, False)):
+            with self.subTest(used=used):
+                engine, record = service(data, reader)
+                result = engine.analyze_session(record.record_id)
+                evidence = result["structured_report"]["evidence_and_gaps"]
+                self.assertEqual(evidence["sample_series_analyzed"], used)
+                self.assertEqual("not yet analyzed" in " ".join(result["data_gaps"]), not used)
+
+    def test_one_activity_read_per_report_and_no_cross_request_cache(self):
+        data, trace = fixture()
+        engine, record = service(data, trace)
+        engine.records.list_current = Mock(side_effect=[[record], []])
+        trace.read = Mock(wraps=trace.read)
+        result = engine.analyze_session(record.record_id)
+        self.assertIn("aerobic_run_analysis", result)
+        engine.records.list_current.assert_called_once_with("synthetic", kind="activity")
+        trace.read.assert_called_once_with(record)
+        with self.assertRaisesRegex(ValueError, "current activity record not found"):
+            engine.analyze_session(record.record_id)
+
+    def test_week_uses_one_activity_read_and_same_execution_as_session(self):
+        data, trace = fixture()
+        engine, record = service(data, trace)
+        other = CanonicalRecord.create(
+            athlete_id="synthetic", kind="activity",
+            occurred_at=record.occurred_at - timedelta(days=1), data=data,
+        )
+        engine.records.records.append(other)
+        expected = engine.analyze_session(record.record_id)
+        engine.records.list_current = Mock(wraps=engine.records.list_current)
+        trace.read = Mock(wraps=trace.read)
+        week = summarize_training_week(
+            "synthetic", engine.records, end_date=record.occurred_at.date(),
+            timezone_name="UTC", context_reader=trace,
+        )
+        engine.records.list_current.assert_called_once_with("synthetic", kind="activity")
+        self.assertEqual(trace.read.call_count, 2)
+        self.assertEqual(week["activity_count"], 2)
+        workout = week["workouts"][-1]
+        self.assertEqual(workout["summary"], expected["summary"])
+        self.assertEqual(workout["execution_judgement"],
+                         expected["type_specific_execution"]["judgement"])
+
+    def test_public_environment_only_exposes_known_numeric_fields(self):
+        data, trace = fixture()
+        trace.value["windows"] = [{
+            "offset_min": 0, "device_temperature_c_median": 20.0,
+            "private_extension": "private_marker", "altitude_start_m": {"x": "private_marker"},
+        }]
+        engine, record = service(data, trace)
+        for read in (engine.get_activity_detail, engine.analyze_session):
+            result = read(record.record_id)
+            self.assertEqual(result["environment_context"]["time_windows"],
+                             [{"offset_min": 0, "device_temperature_c_median": 20.0}])
+            for field in ("private_marker", "analysis_intervals", "_analysis_trace"):
+                self.assertNotIn(field, json.dumps(result))
+
     def test_malformed_sport_does_not_crash_or_leak_extra_fields(self):
         data, trace = fixture()
         data["sport"] = {"unexpected": "synthetic_private"}

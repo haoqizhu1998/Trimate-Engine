@@ -2,68 +2,75 @@
 
 白板风格详图见[AI Trimate架构流程图](training-partner-whiteboard.md)；跨领域复用版本见[可复用的 Agent 产品架构蓝图](reusable-agent-product-architecture.md)。
 
-## 1. 当前架构结论
+## 1. 当前架构
 
-当前产品是本地优先的 Python 模块化单体。领域规则与确定性分析不依赖 Garmin、AI Provider、SQLite 或模型宿主；端口和适配器负责连接这些外部能力。Trimate Agent 是项目常驻的产品对话入口，产品 Skill 是按需调用的训练方法；它们是产品自有、可版本化的资产，面向不同模型宿主交付。用户数据、目标和计划等业务状态仍由产品内核及私有库管理。
+Trimate 是本地优先的 Python 模块化单体。对话由产品常驻 Agent 接收，按意图选择 Skill。宿主用 MCP 调用本机工具，应用用例完成读取、计算和经确认的写入。换宿主、换设备和新增训练分析方法可以分别迭代。
 
-GPT/Codex、WorkBuddy、Coze 是平行的对话载体，负责承载Trimate并调用同一产品能力契约。佳明、高驰是平行的设备数据来源，归产品的数据连接层管理。载体不拥有设备连接规则，也不保存设备账号凭据；来源适配器负责各设备的授权、拉取和标准化。佳明中国区已接入本机私有库和自动轮询；高驰增加了独立于载体的试验性本机轮询适配器，真实账号返回格式与授权链路尚需验收。详见[设备连接能力](device-connections.md)。
+| 要改的内容 | 主要位置 | 责任边界 |
+|---|---|---|
+| 对话行为、训练方法、输出要求 | `experience/agent.md`、`experience/manifest.json` 和场景 Skill | 只保存通用方法。用例读取个人目标、偏好、历史和反馈 |
+| 客户端对接 | `interfaces/mcp/`、`interfaces/host/`、`packaging/` | 校验输入，组装服务，对外返回有界结果。宿主共用能力目录 |
+| 成长与决策 | `application/learn/`、`application/plan/`、`application/preferences.py` | 记录依据，生成候选，确认后保存版本。安全规则优先 |
+| 训练分析 | `application/performance/`、`application/report/` | 单次复盘和周报共用执行判断，报告按场景选取证据 |
+| 设备与存储 | `ports/`、`adapters/`、`application/ingest/`、`application/automation/` | 设备适配器读取来源，采集用例去重，存储实现负责事务与持久化 |
 
-训练喜好作为用户私有状态保存：结构化偏好先预览再确认，保留历史版本，并在成长画像中展示；新计划只在本次输入未覆盖时读取已确认偏好。Skill 描述询问和使用偏好的方法，不保存个人喜好。自由文本偏好笔记不会自动驱动排课。详见 [ADR 0013](adr/0013-private-training-preferences.md)。
-
-已经落地的自动路径是：Garmin 中国区本地会话只读轮询 → 原始证据与标准记录 → 真实变化集 → 确定性日报/周报及安全规则 → 本地 Inbox → macOS Notification Center。macOS `launchd` 可在用户登录会话中周期性唤起一次有界 Worker。
-
-已落地本地 stdio MCP 传输和版本化能力目录。适合对话调用的阶段 0–5 能力现在按只读、纯计算预览、受确认保护的写入及本机管理四类映射；MCP 覆盖档案/引导、数据质量、活动、报告、目标/计划、Check-in、恢复、补给、赛事、成长决策和通知。目标计划支持多周重点轮换预测与逐周七天计划预览；尚未落地的路径包括完整目标可行性评估与自动渐进的专项周期处方、独立真人确认通道、官方 Garmin 商业 Push/OAuth、ChatGPT 网页插件与 Tunnel 端到端接入、WorkBuddy/Coze 适配、HTTP/OpenAPI、邮件/移动端通知、Windows/Linux 服务安装器以及托管多用户 Worker。图中虚线均表示这些未来适配器。
+表内 Python 模块路径相对 `src/athlete_growth/`。仓库根目录的 `experience/` 存放产品内容，Python 包内的 `experience/` 负责加载与构建。用户安装入口见 [INSTALL.md](../INSTALL.md)，宿主支持范围见[双宿主部署](deployment-codex-harness-workbuddy.md)。
 
 ## 2. 系统关系
 
-```mermaid
-flowchart LR
-    User[用户] --> Hosts[GPT / Codex / WorkBuddy / Coze<br/>对话载体]
-    Hosts --> Agent[产品Trimate Agent<br/>按需组合 Skill]
-    Agent --> Interface[产品能力入口<br/>本地 MCP / 未来 HTTP]
-    CLI[CLI / 未来 Web App] --> Interface
-    Interface --> Facade[版本化能力契约与应用用例]
-    Facade --> Planning[目标 / 计划 / 分析 / 决策]
-    Planning <--> Canonical[(用户私有标准库)]
+下图表示运行时调用和数据流。同步可以独立于用户对话运行。
 
-    Garmin[佳明中国区] --> GarminAdapter[佳明来源适配器<br/>已实现本机轮询]
-    Coros[高驰官方 MCP] -.-> CorosAdapter[高驰来源适配器<br/>待实现自动入库]
-    Files[CSV / JSON / TCX / FIT] --> FileAdapter[文件来源适配器]
-    GarminAdapter --> Ingest[采集 / 标准化 / 去重]
-    CorosAdapter -.-> Ingest
-    FileAdapter --> Ingest
-    Worker[本机调度器] --> GarminAdapter
-    Worker -.-> CorosAdapter
+```mermaid
+flowchart TD
+    User[用户] --> Host[Codex / DeepSeek Harness / WorkBuddy]
+    Host --> Agent[Trimate Agent]
+    Agent <--> Skills[按需加载场景 Skill]
+    Agent --> MCP[本地 stdio MCP]
+    MCP --> Facade[宿主能力入口]
+    Facade --> Use[训练分析 / 目标计划 / 成长决策]
+    CLI[本机 CLI] --> Use
+    Use <--> Records[(用户私有标准库)]
+    Use --> Review[报告与建议]
+    Review --> Agent
+    Devices[设备来源 / 用户授权桥接 / 文件] --> Adapter[来源适配器]
+    Worker[定时任务或主动查询] --> Adapter
+    Adapter --> Ingest[采集 / 去重 / 修订]
     Ingest --> Raw[(私有原始证据)]
-    Ingest --> Canonical
-    Canonical -->|真实变化| Analysis[确定性分析与安全规则]
-    Analysis --> Inbox[(本地通知 Inbox)]
+    Ingest --> Records
+    Raw --> Reader[只读活动上下文]
+    Reader --> Use
+    Ingest --> Changes[真实变化集]
+    Changes --> Reports[确定性日报 / 周报与安全规则]
+    Reports --> Inbox[本地通知箱]
     Inbox --> User
-    Hosts -. 当前可选在线查询 .-> Coros
 ```
 
-设备上传到 Garmin Connect 和本地产品读取是两个步骤；产品的同步时效从数据已经进入可访问来源后开始计算。本地 Worker 只在 Mac 开机、用户已登录且进程能访问网络时工作，恢复后按策略回看窗口补拉。
+用户授权、数据源可访问性和本地调度器共同决定同步时效。设备上传云端与本地轮询分开执行。macOS 用户级任务需要登录会话以及可用网络。来源支持范围见[设备连接](device-connections.md)和[设备扩展](device-connection-expansion.md)。
 
 ## 3. 分层与依赖方向
 
-```text
-interfaces/cli ─┐
-interfaces/host ├──> application ───> domain
-adapters        ┘         │             ▲
-                          └──> ports <───┘
-```
+| 层 | 允许依赖的产品代码 | 如何扩展 |
+|---|---|---|
+| `domain` | 领域内部 | 标准记录、运动名称、自动同步实体和领域规则，不连接数据库 |
+| `ports` | 领域、其他端口 | 定义来源、记录仓库、事务、通知和模型服务契约 |
+| `application` | 领域、端口、其他用例 | 通过注入的端口编排同步和分析，不导入 SQLite 驱动或具体适配器 |
+| `adapters` | 实现端口，可复用应用用例 | 处理设备协议、SQLite、FIT 解码、通知和平台差异 |
+| `interfaces` | 入口及运行时组装 | CLI、宿主能力入口和 MCP，各自负责输入输出与调用授权 |
 
-- `domain/`：运动员、标准记录、目标、训练、恢复、营养、赛事、分析和安全规则；不导入基础设施。
-- `application/`：采集、报告、计划、恢复、营养、赛事、AI 路由和自动闭环用例。
-- `ports/`：数据源、Repository、通知、模型 Provider 与受确认保护的训练写回契约。
-- `adapters/`：当前包含 Garmin 中国区、文件、SQLite、原始保险库、AI Provider、macOS 通知和 `launchd`；高驰自动入库适配器待实现。
-- `interfaces/cli/`：当前用户和运维入口。
-- `interfaces/host/`：版本化能力目录和宿主无关 facade，组合已实现应用用例并返回有界、JSON 安全的结果；自动化 CLI 也复用其中部分函数。
-- `interfaces/mcp/`：本地 stdio 传输、工具输入契约和安全分级；只接受允许的字段，不接受数据目录、任意文件路径或凭据，不含远程身份管理。
+`ports/ingestion.py` 和 `ports/automation.py` 用同一个事务类型参数连接两类仓库。自动同步仍要求同一数据库文件。租约校验、标准记录更新、当前记录 ID 投影和变化集共享事务，提交和回滚由存储适配器负责。用户目录布局由 `application/vault.py` 统一定义。旧模型及目录布局导入路径保留兼容导出。
 
-GPT/Codex、WorkBuddy 和 Coze 适配器应调用同一个 facade/应用用例，不复制训练算法、安全规则、设备连接逻辑或持久化状态。高驰官方 MCP 的宿主直接连接仅是当前在线查询路径，不构成产品私有库同步；未来高驰来源适配器应与佳明适配器同层，供所有载体使用。
+### 3.1 单次复盘和周报
 
-目标使用形态中，用户始终从Trimate Agent 发起请求。Agent 先识别意图，再按需组合产品 Skill；Skill 规定训练场景的方法、追问、工具编排、证据解释、缺口处理与输出验收。宿主适配将常驻 Agent 与场景方法转换为各平台支持的指令、Skill、Workflow 或 UI。Agent/Skill 与版本化工具契约共同构成产品对话能力，不以某个宿主的 Prompt 为唯一源码。目标共创、计划预览、用户确认、版本保存与复盘属于应用用例，领域层负责可行性和安全约束，个人资料与计划状态保存在用户私有库中。未来 Web/App 可复用应用用例，不依赖对话宿主。具体决策见 [ADR 0012](adr/0012-always-on-training-partner-entry.md)。
+1. `performance/service.py` 按用户读取一次当前活动列表，选择目标活动后才读取其 FIT 上下文。列表只在本次调用内复用。详情和分段页通过 `CurrentRecordLookup` 按用户、类型、记录 ID 和当前状态查询。没有该端口的仓库回退到当前活动列表。
+2. `activity_evidence.py` 规范化设备字段，分开内部时序证据和对外摘要。`segments.py` 负责设备分段和跨页相邻比较，`intervals.py` 负责时间对齐。详情最多展示 200 行分段和 12 个环境窗口，完整设备分段通过 `get_activity_segment_page` 逐页读取。不得用摘要行数代替来源总数。
+3. `session_analysis.evaluate_execution` 结合 `session_type.py` 和 `session_history.py` 计算类型、执行判断和历史参照。周报只取执行摘要，按周选择活动时仍保留周前历史。存在计划时另查确认记录。
+4. 完整复盘再运行适用的专项方法。有氧持续跑用 `aerobic_run.py` 和 `aerobic_history.py`，平行评价强度控制、过程稳定性和后程耐力维持。`session_report.py` 组装训练总结、身体状态、当前训练目标、详细数据分析、原因和未来建议。
+
+新增训练类型时，先用合成样本定义识别条件、证据不足时的行为和预期输出。在 `session_type.py` 补识别规则，专项计算独立放在 `performance/` 下，由 `session_analysis.py` 调用。报告字段在 `session_report.py` 映射，场景 Skill 同步说明如何解读。只有引入新的外部输入或动作时才需要评估 MCP 契约变更。
+
+### 3.2 对话与个人状态
+
+用户从 Trimate Agent 发起请求。Agent 先识别意图，再按需组合产品 Skill；Skill 规定训练场景的方法、追问、工具编排、证据解释、缺口处理与输出验收。宿主适配将常驻 Agent 与场景方法转换为各平台支持的指令、Skill、Workflow 或 UI。Agent/Skill 与版本化工具契约共同构成产品对话能力，不以某个宿主的 Prompt 为唯一源码。目标共创、计划预览、用户确认、版本保存与复盘属于应用用例，领域层负责可行性和安全约束，个人资料与计划状态保存在用户私有库中。未来 Web/App 可复用应用用例，不依赖对话宿主。具体决策见 [ADR 0012](adr/0012-always-on-training-partner-entry.md)。
 
 Agent/Skill 产品资产应有稳定 ID、版本、适用场景、所需能力、输入缺口、输出要求与评测样例；宿主包声明所支持的版本和工具映射。模型负责理解与表达，工具负责读取真实状态和执行用例，领域规则负责确定性判断。宿主不支持原生 Skill 时，可用其 Agent 配置、工具描述或 Workflow 承载同一产品定义，但必须经过该宿主的工具调用和行为验收。任何模型都不能仅凭加载 Prompt 获得本地数据访问或写入权限。
 
@@ -136,10 +143,10 @@ MCP 工具现统一经宿主无关 facade 调用应用用例，不再通过 CLI 
 
 | 边界 | 当前实现 | 待实现 |
 |---|---|---|
-| 数据来源 | Garmin CN 本地认证会话只读 Poll；CSV/JSON/TCX/FIT 文件；高驰官方 MCP 可供用户在线查询但未自动入库 | 高驰产品级自动入库、官方 Garmin 商业 OAuth/Push、更多设备 |
+| 数据来源 | 佳明中国区与国际区轮询、文件导入、高驰试验性轮询、松拓/华米/华为/苹果授权桥接查询 | 高驰和桥接的真实账号验收、官方 Garmin 商业 OAuth/Push |
 | 调度 | macOS 用户级 `launchd` | Windows Task Scheduler、Linux systemd、容器/托管调度 |
 | 通知 | 本地 Inbox、macOS Notification Center | 邮件、移动推送、GPT/WorkBuddy/Coze 主动通知 |
-| 交互与接入 | CLI、版本化能力目录、宿主无关 Python facade、本地 stdio MCP、产品自有 Agent/Skill 源定义与 Codex/通用包构建器 | 跨宿主行为评测、WorkBuddy/Coze 安装适配、统一结果 envelope、HTTP/OpenAPI、Web/App |
+| 交互与接入 | CLI、宿主能力目录、本地 stdio MCP、产品 Agent/Skill、DeepSeek Harness 与 WorkBuddy 安装适配 | 两个桌面宿主新用户实测、Coze 适配、HTTP/OpenAPI、Web/App |
 | AI | Provider 端口与显式、可降级解释 | 托管模型编排与宿主级授权体验 |
 
 Garmin 中国区适配器使用本地缓存会话和非官方 Garmin Connect 接口，不是官方商业集成。佳明国际区适配器使用用户自建的官方 Personal API Key，Key 与短期令牌独立存于本机私有目录；Personal API 仅供个人自用。两个来源均声明 `read_only=True`、`supports_write=False` 和 `delivery_mode="poll"`。
@@ -164,13 +171,13 @@ Garmin 中国区适配器使用本地缓存会话和非官方 Garmin Connect 接
 └── logs/
 ```
 
-数据库、原始数据、Token、日志、导出和备份不进入产品 Git。定价、销售、Sprint、会议和私有调研属于独立的产品研发/运营过程；产品构建与运行不得依赖这些材料。未来开源时发布代码与 Schema，不发布任何个人保险库内容。
+数据库、原始数据、Token、日志、导出和备份不进入产品 Git。定价、销售、Sprint、会议和私有调研属于独立的产品研发/运营过程；产品构建与运行不得依赖这些材料。本地评测输出放在 Git 忽略的 `outputs/` 中。可复现的合成输入放在 `tests/fixtures/`。
 
 ## 11. 安全和产品边界
 
 - Garmin 密码和 MFA 只用于本机交互式登录，不进入普通命令参数；会话 Token 不交给 AI 宿主。
 - `automation-status` 返回策略、运行、积压和最近分析的安全视图，不返回凭据、租约、原始载荷或本地路径。
-- 删除、远程写回等敏感动作需要显式确认；当前自动循环只读 Garmin。
+- 删除、远程写回等敏感动作需要显式确认；各设备同步权限见来源适配器，读取授权不包含写回权限。
 - 缺失主观 Check-in 不能被解释为“状态良好”。
 - 确定性安全规则优先于 AI，AI 不得绕过规则。
 - 产品不提供医疗诊断、治疗、处方、实时生命体征监控或紧急响应。
@@ -182,3 +189,15 @@ Garmin 中国区适配器使用本地缓存会话和非官方 Garmin Connect 接
 - 集成测试：SQLite 迁移、原子领取、并发 Worker、租约续期/接管、fencing、崩溃恢复、原始证据校验、投递重试与 CLI。
 - 静态检查：Ruff、Pyright、`compileall`。
 - 真实环境验收：由用户另行验证 Garmin 登录、网络、macOS 通知权限、`launchd` 安装和长期运行；仓库测试不能替代这些步骤。
+
+### 本地回归
+
+```sh
+python -m unittest tests.contract.test_architecture
+python -m unittest discover -s tests -q
+ruff check .
+pyright src
+python scripts/check_product_contract.py
+```
+
+`tests/contract/test_architecture.py` 检查静态导入，包括相对导入和仅用于类型检查的导入。领域、端口和应用层不能直接依赖 SQLite 驱动。单次训练计算模块只依赖领域与同目录的计算代码，仓库和上下文读取留在应用服务入口。动态加载和真实客户端行为仍需集成验证。

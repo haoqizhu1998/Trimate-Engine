@@ -5,7 +5,7 @@ import sqlite3
 import subprocess
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import closing, redirect_stderr, redirect_stdout
 from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
@@ -267,7 +267,7 @@ class AutomationHostAndCLITests(unittest.TestCase):
 
         self.assertEqual(scheduled["completed"], 1)
         self.assertEqual(forced["completed"], 1)
-        with sqlite3.connect(self.layout.database_file) as connection:
+        with closing(sqlite3.connect(self.layout.database_file)) as connection, connection:
             rows = connection.execute(
                 """
                 SELECT reason, request_key FROM automation_sync_runs
@@ -303,7 +303,7 @@ class AutomationHostAndCLITests(unittest.TestCase):
 
         self.assertEqual(scheduled["failed"], 1)
         self.assertEqual(forced["completed"], 1)
-        with sqlite3.connect(self.layout.database_file) as connection:
+        with closing(sqlite3.connect(self.layout.database_file)) as connection, connection:
             rows = connection.execute(
                 """
                 SELECT reason, status FROM automation_sync_runs
@@ -588,7 +588,7 @@ class AutomationHostAndCLITests(unittest.TestCase):
         snapshot_id = f"snapshot-{suffix}"
         notification_id = f"notification-{suffix}"
         now = self.now.isoformat()
-        with sqlite3.connect(self.layout.database_file) as connection:
+        with closing(sqlite3.connect(self.layout.database_file)) as connection, connection:
             connection.execute(
                 """
                 INSERT INTO automation_sync_runs (
@@ -655,7 +655,7 @@ class AutomationHostAndCLITests(unittest.TestCase):
 
     @staticmethod
     def _table_names(database_file: Path) -> tuple[str, ...]:
-        with sqlite3.connect(database_file) as connection:
+        with closing(sqlite3.connect(database_file)) as connection, connection:
             rows = connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
             ).fetchall()

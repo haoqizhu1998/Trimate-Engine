@@ -42,7 +42,6 @@ from athlete_growth.application.data_quality import inspect_records
 from athlete_growth.application.data_rights import DataRightsService
 from athlete_growth.application.ingest import IngestionService
 from athlete_growth.application.nutrition import NutritionPlanner
-from athlete_growth.application.performance.service import normalize_sport
 from athlete_growth.application.plan import TrainingPlanner
 from athlete_growth.application.race import RaceStrategyService
 from athlete_growth.application.recovery import ReturnToTrainingService
@@ -51,6 +50,7 @@ from athlete_growth.domain.goals import Goal, GoalType, detect_conflicts
 from athlete_growth.domain.nutrition import FuelingContext, NutritionProfile
 from athlete_growth.domain.records import CanonicalRecord, JsonValue
 from athlete_growth.domain.recovery import InjuryStatus
+from athlete_growth.domain.sports import normalize_sport
 from athlete_growth.domain.training import TrainingConstraints
 from athlete_growth.interfaces.host import running_form as running_form_host
 from athlete_growth.interfaces.host import tools as host_tools

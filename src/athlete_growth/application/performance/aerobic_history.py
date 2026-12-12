@@ -8,7 +8,7 @@ from typing import cast
 
 from athlete_growth.domain.records import CanonicalRecord
 
-from .aerobic_run import number
+from .intervals import number
 
 
 def aerobic_history(

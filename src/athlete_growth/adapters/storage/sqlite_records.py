@@ -190,6 +190,17 @@ class SQLiteRecordStore:
             ).fetchone()
         return self._deserialize(row) if row is not None else None
 
+    def get_current(
+        self, athlete_id: str, record_id: str, *, kind: str
+    ) -> CanonicalRecord | None:
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM canonical_records "
+                "WHERE record_id = ? AND athlete_id = ? AND kind = ? AND is_current = 1",
+                (record_id, athlete_id, kind),
+            ).fetchone()
+        return self._deserialize(row) if row is not None else None
+
     def list_current(
         self,
         athlete_id: str,

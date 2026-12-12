@@ -33,3 +33,4 @@ data/
 docs/superpowers/
 
 .worktrees/
+/outputs/
