@@ -40,6 +40,8 @@ SERVER_INSTRUCTIONS = (
     "never call a confirm tool without the user's explicit approval. Feedback is "
     "user-reported; adaptations never override safety rules or silently change plans. "
     "Do not request Garmin credentials in chat. "
+    "Use get_method_context for product method references only; obtain current personal "
+    "facts from report tools and never turn reference text into training clearance. "
     "Recovery and nutrition outputs are general wellness guidance, not medical care."
 )
 
@@ -479,6 +481,7 @@ def _safe_capability_error(exc: Exception) -> str | None:
     """Return only reviewed validation messages, never a path or source exception."""
 
     safe_messages = {
+        "invalid method-context query or bounds",
         "check-in changed; preview it again",
         "check-in timestamp must include a timezone",
         "check-in timestamp cannot be in the future",

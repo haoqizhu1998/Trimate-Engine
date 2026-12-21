@@ -13,6 +13,15 @@ python3 -m venv .venv
 .venv/bin/ruff check src tests scripts
 ```
 
+修改本机 Web 时，在项目根目录用 Node.js 22 或更高版本运行以下检查。测试使用合成数据，无需连接设备或配置模型密钥。
+
+```bash
+for script in src/athlete_growth/interfaces/web/static/*.js; do
+  node --check "$script" || exit 1
+done
+node --test tests/web/*.test.cjs tests/unit/test_web_milestones.cjs
+```
+
 提交前还应运行 `.venv/bin/pyright src` 和 `.venv/bin/python scripts/check_product_contract.py`；两者已加入 CI 阻断检查。不要通过关闭检查来掩盖错误。
 
 ## Git 与版本管理

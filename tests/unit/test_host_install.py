@@ -15,6 +15,7 @@ from athlete_growth.adapters.host_install.deepseek import _block
 from athlete_growth.adapters.host_install.files import FilePlan, replace_file
 from athlete_growth.adapters.host_install.service import unconfigure_host
 from athlete_growth.adapters.host_install.workspace import STATE_FILE, workspace_files
+from athlete_growth.interfaces.mcp.registry import tool_catalog
 
 
 class HostInstallTests(unittest.TestCase):
@@ -169,7 +170,7 @@ class HostInstallTests(unittest.TestCase):
         self.assertTrue(result["mcp_runtime_verified"], result)
         self.assertFalse(result["instruction_load_verified_in_host"])
         self.assertFalse(result["device_authorization_verified"])
-        self.assertEqual(result["runtime"]["tool_count"], 70)
+        self.assertEqual(result["runtime"]["tool_count"], len(tool_catalog()))
 
     def test_symlink_configuration_is_not_followed(self) -> None:
         path = self.home / ".workbuddy/mcp.json"

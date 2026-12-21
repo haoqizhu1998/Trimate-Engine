@@ -11,11 +11,12 @@ from datetime import UTC, date, datetime, time, timedelta
 from enum import Enum
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, cast
+from typing import cast
 from zoneinfo import ZoneInfo
 
-from athlete_growth.adapters.storage.sqlite_records import SQLiteRecordStore
-from athlete_growth.application.automation.models import (
+from athlete_growth.application.ingest.service import IngestionService
+from athlete_growth.application.report.service import ReportService, WellnessReport
+from athlete_growth.domain.automation import (
     LEGACY_PROJECTION_UNAVAILABLE,
     AnalysisSnapshot,
     DataChangeSet,
@@ -23,16 +24,13 @@ from athlete_growth.application.automation.models import (
     SyncRun,
     SyncSubscription,
 )
-from athlete_growth.application.ingest.service import IngestionService
-from athlete_growth.application.report.service import ReportService, WellnessReport
 from athlete_growth.domain.identifiers import require_safe_component, require_strict_child
 from athlete_growth.domain.records import JsonValue
+from athlete_growth.ports.automation import AutomationRepository
 from athlete_growth.ports.data_source import DataSourceConnector, SyncWindow
+from athlete_growth.ports.ingestion import SyncRecordStore
 from athlete_growth.ports.notification import NoopNotificationSink, NotificationSink
 from athlete_growth.ports.repositories import AthleteProfileRepository
-
-if TYPE_CHECKING:
-    from athlete_growth.adapters.storage.sqlite_automation import SQLiteAutomationRepository
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,14 +61,14 @@ class _RunOutcome:
     notifications: int = 0
 
 
-class AutomaticTrainingLoop:
+class AutomaticTrainingLoop[Tx]:
     """Claim bounded work, sync it, analyze real changes, and deliver due notices."""
 
     def __init__(
         self,
         *,
-        automation_repository: SQLiteAutomationRepository,
-        record_store: SQLiteRecordStore,
+        automation_repository: AutomationRepository[Tx],
+        record_store: SyncRecordStore[Tx],
         profile_repository: AthleteProfileRepository,
         connectors: Mapping[str, DataSourceConnector],
         raw_root: Path,

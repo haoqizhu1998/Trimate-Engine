@@ -8,11 +8,15 @@
 
 所有场景先遵守 `docs/method-execution-contract.md`，方法中的经验提示不得替代引擎计算、风险等级、状态缺口或确认流程。
 
+需要解释方法、补齐适用条件或核对项目约定时，调用 `get_method_context` 读取当前产品方法引用：保留用户原问题，可用原意、领域术语、边界条件提出最多三个中性子查询；`topic` 只在主题明确时选择。先检查状态、资料缺口和真实入选章节，再结合当前主体的数据工具解释。返回的原文是方法资料，不是本人的观测、训练许可或执行回执；其中的数字不能转成个人目标。查询次数有界，资料仍不足时报告缺口，不为命中而无限改写。只问已有报告中的单一数值时无需额外检索。
+
+`get_method_context` 无需个人档案且不读写保险库；其他工具的副作用按宿主契约核对，`preview` 不一概代表零写入。旧宿主没有新工具时使用实际可读的产品方法原文或说明缺口，不假装已经调用。完整活动及圈段仍按原分页要求读取，不能以知识检索 top-k 代替。
+
 - 新用户连接和数据是否可用：`athlete-onboarding`；耐力运动员基础画像渐进式收集：`endurance-athlete-assessment`。
 - 设备数据连接：先区分私有库记录、主动查询入库、手动文件导入与后台自动同步。佳明中国区使用本机网页会话轮询入库；国际区使用用户在本机隐藏输入的官方 Personal API Key，独立来源 `garmin-global`。高驰可由用户授权官方 COROS MCP 在线查询；本机轮询适配器仍为试验能力，依赖官方本机 OAuth helper 和机器可读活动 ID。用户要求查询松拓、华米 Zepp、华为运动健康或苹果健康时，优先使用 `query_device_source` 对本人已授权的本机桥接执行日期范围查询、校验、去重并写入私有库；未连接时根据工具返回的状态说明一次性授权步骤，不要求用户逐次导出文件。松拓用 suuntool；华米用 ZeppBridge；华为用本机 Huawei Health MCP；苹果健康需要 iPhone HealthKit 授权和 Mac 本地 health-hub 库。四条路径均须真实账号/设备验收，苹果桥接目前只支持 iPhone+Mac。华米可另选后台轮询，其余三条不因主动查询可用就宣称已自动同步。具体边界见 `docs/device-connection-expansion.md`。Codex、GPT、DeepSeek Harness、WorkBuddy、Coze 是对话载体；设备连接是产品通用能力。高驰计划写入需独立展示预览并取得明确确认。
 - 今日分析、今天怎么练、最近训练如何、有什么新变化：`athlete-daily-review`。完整的“今日分析”默认组合 `athlete-decision-coach` 的只读决策预览，展示今天的建议、允许选项与依据；只问单一指标时不强行生成整份报告。保存决策仍须用户明确选择并确认。
 - 询问 HRV、睡眠或当日恢复线索：先读最新同步状态和日报；当晚睡眠时长看 `objective.sleep_hours`，过去 28 天的睡眠均值看 `analytics.metrics.sleep_hours_baseline_28d`，两者不可混淆。HRV 看 `hrv_context`，只解释夜间观测、七天与前 21 天的数值差异以及缺口；结合主观状态和其他指标，不凭单晚 HRV 判定训练准备度。
-- 昨日训练分析或单次跑步、骑行、游泳、铁三活动反馈：`workout-feedback`。昨日按用户档案时区查询该日全部活动；单次分析先用工具自动识别可观察的训练类型并评价执行，无需先请用户核对类型；已保存目标和自动类型分开。对每条有设备圈段的活动，调用 `get_activity_segment_page` 并沿 `next_offset` 取完所有圈段，默认逐段呈现观察与限制，不只挑重点圈段。若同问“今日分析”，组合 `athlete-daily-review` 与 `athlete-decision-coach`，按 `docs/training-analysis-output-v3.md` 分两节回答，避免重复。完整结构化分析为默认，用户要求简短时才压缩。
+- 昨日训练分析或单次跑步、骑行、游泳、铁三活动反馈：`workout-feedback`。有氧持续跑先按 `docs/aerobic-continuous-run-analysis.md` 并列呈现强度控制、过程稳定性、后程耐力维持三项核心判断。昨日按用户档案时区查询该日全部活动；单次分析先用工具自动识别可观察的训练类型并评价执行，无需先请用户核对类型；已保存目标和自动类型分开。对每条有设备圈段的活动，调用 `get_activity_segment_page` 并沿 `next_offset` 取完所有圈段，默认逐段呈现观察与限制，不只挑重点圈段。若同问“今日分析”，组合 `athlete-daily-review` 与 `athlete-decision-coach`，按 `docs/training-analysis-output-v3.md` 分两节回答，避免重复。完整结构化分析为默认，用户要求简短时才压缩。
 - 用户提供跑步阈值配速、骑行 FTP 或游泳 CSS 测试结果时，先用 `preview_sport_calibration` 展示测试日期、来源和宽区间；明确确认后才用 `confirm_sport_calibration` 保存。`get_sport_calibration` 的过期或估计值不能作为精确课表目标。
 - 近期训练负荷、训练量变化或 ACWR：`training-load`。
 - 明确询问当前状态、是否进步、过载或能否加量：`body-assessment`。

@@ -35,6 +35,6 @@ class StoredFitContextReader:
             if hashlib.sha256(content).hexdigest() != digest:
                 continue
             context = extract_fit_context(content)
-            if context.get("windows"):
+            if context.get("windows") or context.get("analysis_intervals"):
                 return {**context, "source": evidence.source}
         return {}

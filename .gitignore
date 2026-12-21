@@ -1,4 +1,4 @@
-.venv/
+.venv
 .codex/config.toml
 __pycache__/
 *.pyc
@@ -31,3 +31,6 @@ cache/
 *.zip
 data/
 docs/superpowers/
+
+.worktrees/
+/outputs/

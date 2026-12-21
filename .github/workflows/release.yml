@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing immutable release tag, e.g. V1.19.0
+        description: Existing immutable release tag, e.g. V1.20.1
         type: string
         required: true
-        default: V1.19.0
+        default: V1.20.1
 
 permissions:
   contents: read

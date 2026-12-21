@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from athlete_growth.domain.athlete import AthleteProfile
 from athlete_growth.domain.records import CanonicalRecord
@@ -21,6 +21,15 @@ class ProfileRegistryPort(Protocol):
     def default_profile_id(self) -> str | None: ...
 
     def profile_ids(self) -> tuple[str, ...]: ...
+
+
+@runtime_checkable
+class CurrentRecordLookup(Protocol):
+    """Optional point lookup with the same visibility rules as list_current."""
+
+    def get_current(
+        self, athlete_id: str, record_id: str, *, kind: str
+    ) -> CanonicalRecord | None: ...
 
 
 class CanonicalRecordRepository(Protocol):

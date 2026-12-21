@@ -2,6 +2,8 @@
 
 本文件说明当前产品宿主能提供的工具与执行边界。不要把 Skill 中提到的数据库表、OpenClaw 命令或后台任务当成当前产品已经具备的工具。缺少执行能力时，说明缺口，不模拟成功。
 
+能力契约 1.27 新增 `get_method_context(query, related_queries?, topic?, max_chars?, limit?)`：仅返回白名单产品方法原文、完整章节、行号、SHA-256、预算与诊断。无须档案、不接受主体或文件路径、不访问保险库、不计算训练许可、不写入。`ready` 仅表示取得方法引用，个人分析仍须当前数据与安全结果；`no_match`、`unavailable`、`source_changed` 或预算不足时说明实际缺口。`path` 是 `experience/` 起始的产品源码逻辑路径，原文已包含在 `context_text` 中，不暴露本机安装路径。已发布旧版本不因本文更新就具备新工具，以 `get_runtime_status` 的实际工具列表为准。
+
 所有场景遵守 `docs/method-execution-contract.md`。方法和沟通由 Skill 负责，计算、规则、校验和写入由产品引擎负责。`get_runtime_status` 可在未建档时读取实际运行的版本与工具列表；它不证明宿主已加载常驻指令。`get_device_connection_status` 分别显示最后主动查询与后台策略，不联网核验账号，历史成功不等于当前授权有效。
 
 设备主动查询：`query_device_source(source, start_date, end_date)` 仅接受 `suunto`、`zepp`、`huawei-health`、`apple-health` 和最长 31 天日期范围。用户明确要求查询或同步这些设备时调用；一次调用从本人已授权的本机桥接读取、校验来源、去重并保存私有数据。返回 `completed` 才能称该窗口已入库；`unavailable_or_invalid` 表示桥接缺失、未授权或数据契约不符。凭据和本地库路径均不由聊天参数提供。华米另有可选后台轮询；其他三个来源的主动查询不等于后台自动同步。见 `docs/device-connection-expansion.md`。
@@ -28,3 +30,10 @@
 跑姿视频的本机入口是 `athlete-growth running-form-stage <视频路径>`；模型与依赖状态由 `athlete-growth running-form-runtime` 检查。模型存于私有数据目录，不进入产品仓库。用户本机需运行 `athlete-growth running-form-setup` 在私有目录创建 Python 3.12 专用环境，并运行 `athlete-growth running-form-install-model` 下载 Google 官方 Pose Landmarker Full 模型；也可用 `--from-file` 安装兼容的 `.task` 模型。模型未就绪时不能声称跑姿已分析。
 
 所有 Skill 的写入指令都受当前产品 Agent 的用户确认与工具边界约束：先展示具体记录或草案，仅在用户明确同意且存在对应产品工具时写入。Skill 中的数值阈值和状态标签不能覆盖当前确定性安全结果；没有可比数据时不推断成绩、伤病风险或“可以加量”。
+
+
+## 有氧持续跑分析扩展
+
+`analyze_session` 的 `aerobic_run_analysis` 是三项同等核心评价：强度控制、过程稳定性、后程耐力维持。可选 `aerobic_context` 仅接收本次明确输入或已确认来源的目标与主观反馈，不保存状态或推断 LT1。完整规则见 `docs/aerobic-continuous-run-analysis.md`。
+
+私有 FIT 逐点记录在分析层内处理；对话只得到范围、覆盖、汇总和有可靠对应的圈段环境，不返回坐标、原始系列或私有路径。解耦为有条件的描述性比值，与实验室经济性和统一合格线不同。

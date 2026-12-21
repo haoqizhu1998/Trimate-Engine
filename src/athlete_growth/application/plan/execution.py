@@ -8,11 +8,9 @@ from datetime import UTC, date, datetime, timedelta
 from typing import cast
 from zoneinfo import ZoneInfo
 
-from athlete_growth.application.performance.service import (
-    EndurancePerformanceService,
-    normalize_sport,
-)
+from athlete_growth.application.performance import EndurancePerformanceService
 from athlete_growth.domain.records import CanonicalRecord, JsonValue
+from athlete_growth.domain.sports import normalize_sport
 from athlete_growth.ports.repositories import CanonicalRecordRepository
 
 _STATUSES = {"completed", "partial", "skipped", "substituted"}

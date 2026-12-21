@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from athlete_growth.application.automation.models import (
+from athlete_growth.domain.automation import (
     AnalysisSnapshot,
     DataChangeSet,
     NotificationMode,

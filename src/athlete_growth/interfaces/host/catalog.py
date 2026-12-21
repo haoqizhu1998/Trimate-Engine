@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
-CAPABILITY_VERSION = "1.26"
+CAPABILITY_VERSION = "1.27"
 
 CAPABILITIES: tuple[dict[str, object], ...] = (
+    {
+        "domain": "method_knowledge",
+        "tools": ["get_method_context"],
+        "local_only": ["method-context"],
+        "note": "Product method references only; no personal data, safety clearance or writes.",
+    },
     {
         "domain": "device_connections",
         "tools": ["get_sync_status", "get_device_connection_status",

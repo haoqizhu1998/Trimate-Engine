@@ -1,5 +1,7 @@
-param([switch]$Automated, [ValidateSet('codex', 'workbuddy', 'deepseek-harness')][string]$HostName)
+param([switch]$Automated, [ValidateSet('codex', 'workbuddy', 'deepseek-harness')][string]$HostName, [switch]$Web)
 $ErrorActionPreference = 'Stop'
+$env:PYTHONUTF8 = '1'
+if ($Web -and ($Automated -or $HostName)) { throw '请单独启动本机网页。' }
 if ($Automated -and -not $HostName) { throw '自动安装须指定 deepseek-harness、workbuddy 或 codex 宿主。' }
 $bundle = Split-Path -Parent $MyInvocation.MyCommand.Path
 $app = if ($env:TRIMATE_APP_HOME) { $env:TRIMATE_APP_HOME } else {
@@ -8,6 +10,18 @@ $app = if ($env:TRIMATE_APP_HOME) { $env:TRIMATE_APP_HOME } else {
 $venv = Join-Path $app 'venv'
 $wheel = Get-ChildItem -LiteralPath $bundle -Filter 'athlete_growth-*.whl' -File | Select-Object -First 1
 if (-not $wheel) { throw '安装包不完整：找不到产品文件。' }
+$python = Join-Path $venv 'Scripts\python.exe'
+$cli = Join-Path $venv 'Scripts\athlete-growth.exe'
+if ($Web -and (Test-Path -LiteralPath $python) -and (Test-Path -LiteralPath $cli)) {
+  $installed = & $python -I -c "from importlib.metadata import version; print(version('athlete-growth'))"
+  if ($LASTEXITCODE -ne 0) { throw '无法核对现有安装版本，请检查安装目录。' }
+  $bundled = [version]($wheel.Name.Split('-')[1])
+  $hasWeb = & $python -I -c "from importlib.util import find_spec; print(int(find_spec('athlete_growth.interfaces.web') is not None))"
+  if ([version]$installed -gt $bundled -or ([version]$installed -eq $bundled -and $hasWeb -eq '1')) {
+    & $cli web --open
+    exit $LASTEXITCODE
+  }
+}
 New-Item -ItemType Directory -Path $app -Force | Out-Null
 Write-Host '正在安装Trimate。首次安装需要联网下载 Python 环境和依赖。'
 
@@ -25,7 +39,6 @@ if ($uvCommand) {
 }
 if (-not (Test-Path -LiteralPath $uv)) { throw '找不到 uv，请检查网络后重试。' }
 
-$python = Join-Path $venv 'Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $python)) {
   & $uv venv --python 3.12 $venv
   if ($LASTEXITCODE -ne 0) { throw '创建 Python 环境失败。' }
@@ -33,8 +46,11 @@ if (-not (Test-Path -LiteralPath $python)) {
 & $uv pip install --reinstall-package athlete-growth --python $python $wheel.FullName
 if ($LASTEXITCODE -ne 0) { throw '安装产品依赖失败。' }
 
-$cli = Join-Path $venv 'Scripts\athlete-growth.exe'
 if (-not (Test-Path -LiteralPath $cli)) { throw '安装未完成：找不到产品入口。' }
+if ($Web) {
+  & $cli web --open
+  exit $LASTEXITCODE
+}
 Copy-Item -LiteralPath (Join-Path $bundle 'Start-Windows.ps1') -Destination $app -Force
 Copy-Item -LiteralPath (Join-Path $bundle 'Start-Windows.cmd') -Destination $app -Force
 Copy-Item -LiteralPath (Join-Path $bundle 'Uninstall-Windows.ps1') -Destination $app -Force

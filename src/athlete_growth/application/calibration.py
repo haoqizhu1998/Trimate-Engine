@@ -8,8 +8,8 @@ import math
 from datetime import UTC, date, datetime
 from typing import cast
 
-from athlete_growth.application.performance.service import normalize_sport
 from athlete_growth.domain.records import CanonicalRecord, JsonValue
+from athlete_growth.domain.sports import normalize_sport
 from athlete_growth.ports.repositories import CanonicalRecordRepository
 
 _METRICS = {

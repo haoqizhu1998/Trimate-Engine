@@ -1,0 +1,329 @@
+{
+  "version": "2026-12-10-trimate-method-blind-v1",
+  "partition": "method_context_blind",
+  "scope": "白名单产品方法来源覆盖，以及方法与个人事实、训练许可、缺输入、写入和私有范围的边界。",
+  "annotation": "独立读取产品契约与 experience/docs 原文创建；未读取私有库、凭据、后续实现或开发集，未运行检索调题。16 个正例均为方法性问题且目标原文章节已核对。8 个边界题允许返回相关方法作为背景，不把空 expected 等同于必须拒答或必须无检索结果；未验证生成回答、医学决策、个人训练许可或真实执行效果。尚无具体接口 oracle 参数。",
+  "source_snapshots": {
+    "experience/docs/endurance-training-methodology.md": "f19b15dd8272ba6bbac47a7391cdd1d9816bd2932c9f21e476c1e54f16615368",
+    "experience/docs/fueling-methodology.md": "2a01ca1eacfb07dc6b81d892b8e81de777cb32ed2b8065d67cd53c3ced5cadb6",
+    "experience/docs/hrv-recovery-methodology.md": "042d1d2d744989ed9cec4aedbc21f3ca26609a750fbb5e3bd0e5b93704dbbc6a",
+    "experience/docs/race-execution-methodology.md": "3f386e66bc401b754e8a3591f50b9357f2852c5b2359ac755591f9d0bf1d6157",
+    "experience/docs/return-to-training-methodology.md": "9508c56422ad48025105e620d6064dda73f1b8ed4119efeb54a736f7deff4e73",
+    "experience/docs/running-form-evidence-policy.md": "69dd7c0a938193688e139b2c09dd1a4a55ad9b3390d17bec5ab6939566c5d5ea",
+    "experience/docs/training-analysis-output-v3.md": "c399312710696cde70dc4d419e6c4c5dd2fb379c5f14596607d60700d8b835fe"
+  },
+  "cases": [
+    {
+      "id": "M01",
+      "project": "Trimate",
+      "query": "手表的负荷分、另一平台的训练分和我报的吃力程度，能直接加在一起看这周练了多少吗？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/endurance-training-methodology.md",
+          "heading_contains": "6.2 指标使用规则"
+        }
+      ],
+      "notes": "目标段明确不同量纲、算法与来源不能当等价负荷；只问方法口径，不推定用户本周真实负荷。"
+    },
+    {
+      "id": "M02",
+      "project": "Trimate",
+      "query": "想判断耐力是不是全面变好了，只盯着最大摄氧量或阈值那一个数字够不够，还得看哪些方面？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/endurance-training-methodology.md",
+          "heading_contains": "4. 耐力表现模型"
+        }
+      ],
+      "notes": "目标节列出多个能力维度及比赛环境条件，不提供当前个人能力评估。"
+    },
+    {
+      "id": "M03",
+      "project": "Trimate",
+      "query": "跑步测出来的心率区间挺熟，骑车和游泳时原样搬过去就行吗？三项之间按什么原则校准？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/endurance-training-methodology.md",
+          "heading_contains": "5.2 校准优先级"
+        }
+      ],
+      "notes": "目标段分别说明跑骑泳的校准依据，禁止跨项目直接复制阈值或系数。"
+    },
+    {
+      "id": "M04",
+      "project": "Trimate",
+      "query": "网上常说轻松和吃力训练得卡着八二开，每个星期都必须凑到那个比例吗？按整节课数和按分钟数出来能混着比吗？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/endurance-training-methodology.md",
+          "heading_contains": "5.3 强度分布"
+        }
+      ],
+      "notes": "目标段同时覆盖比例不是个人硬处方、统计口径必须固定。"
+    },
+    {
+      "id": "M05",
+      "project": "Trimate",
+      "query": "周一练得很狠的是游泳，周二是长骑，周三才跑间歇。因为不是同一个项目，就不算连着安排重课了吗？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/endurance-training-methodology.md",
+          "heading_contains": "8. 训练课分类"
+        }
+      ],
+      "notes": "目标段末说明不同项目的关键课要按整体恢复成本合计；假设排课场景，不给个人训练许可。"
+    },
+    {
+      "id": "M06",
+      "project": "Trimate",
+      "query": "这里算出来的前三周 HRV 参考均值，和手表自己显示的个人基线是一回事吗？差了一点就能说有显著变化？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/hrv-recovery-methodology.md",
+          "heading_contains": "Trimate 当前实现"
+        }
+      ],
+      "notes": "目标段说明前 21 天均值是产品参考、不是佳明基线，也不代表统计显著变化。"
+    },
+    {
+      "id": "M07",
+      "project": "Trimate",
+      "query": "以前记录里只有一个叫 hrv 的数，不清楚是单晚还是滚动平均，能直接接进新的逐日曲线继续算吗？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/hrv-recovery-methodology.md",
+          "heading_contains": "Trimate 当前实现"
+        }
+      ],
+      "notes": "目标段要求明确夜间口径，旧语义不明字段不自动进入新趋势；没有实际读取个人历史。"
+    },
+    {
+      "id": "M08",
+      "project": "Trimate",
+      "query": "测到一小时出了多少汗，补水预览是不是就该让人一小时喝回同样多？盐的量没练过也能顺便替他定下来吗？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/fueling-methodology.md",
+          "heading_contains": "训练补给预览的方法与边界"
+        }
+      ],
+      "notes": "目标方法区分出汗流失观测与已演练摄入量，未提供已演练饮水和钠量时保留未知；不是输出个人饮水处方。"
+    },
+    {
+      "id": "M09",
+      "project": "Trimate",
+      "query": "课表里骑完接着跑是一整套，准备补给时只算骑车那一段，还是把有关联的分项连起来；两次不相干的训练也能拼一起吗？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/fueling-methodology.md",
+          "heading_contains": "训练补给预览的方法与边界"
+        }
+      ],
+      "notes": "目标段覆盖最新已批准计划、同日同 brick_id 分项顺序和无关课不得合并。"
+    },
+    {
+      "id": "M10",
+      "project": "Trimate",
+      "query": "赛事预览把我填的各段时间加起来正好够目标，胶的份数也算够了，这能证明比赛真能跑到、肠胃一定扛得住吗？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/race-execution-methodology.md",
+          "heading_contains": "多项目赛事执行预览方法"
+        }
+      ],
+      "notes": "目标正文及分项说明区分算术目标、供给核对、可达表现与身体耐受；不预测实际完赛。"
+    },
+    {
+      "id": "M11",
+      "project": "Trimate",
+      "query": "只有一段侧面跑步录像，就下结论说左右不对称、膝盖内扣，还推荐矫正鞋，这种证据够吗？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/running-form-evidence-policy.md",
+          "heading_contains": "不能作为默认规则"
+        }
+      ],
+      "notes": "目标段明确单侧视频、单角度及鞋型结论的边界；不代替实际视频分析或医学诊断。"
+    },
+    {
+      "id": "M12",
+      "project": "Trimate",
+      "query": "有人说所有人都该跑到一百八十步、必须改前掌才标准，方法资料是不是也把它当统一目标？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/running-form-evidence-policy.md",
+          "heading_contains": "不能作为默认规则"
+        }
+      ],
+      "notes": "目标段否定统一步频与着地方式优劣硬规则；只核对方法，不评价个人跑姿。"
+    },
+    {
+      "id": "M13",
+      "project": "Trimate",
+      "query": "复训时只问现在疼不疼就够了吗？活动后和第二天的反应没收集到，能因为当下分数低就往上提吗？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/return-to-training-methodology.md",
+          "heading_contains": "复训评估方法与边界"
+        }
+      ],
+      "notes": "目标全文明确活动中、后及次日反应，缺失保留未知，不凭低疼痛直接升级；不替当前用户作许可。"
+    },
+    {
+      "id": "M14",
+      "project": "Trimate",
+      "query": "同样跑十公里，在山里上下坡和在平路上，训练反馈能把它们直接当一样的量吗，还该把什么算进去？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/endurance-training-methodology.md",
+          "heading_contains": "10.1 跑步"
+        }
+      ],
+      "notes": "目标段要求越野计入爬升、技术地形、下坡冲击、时长和补给，不能平路公里数直接等价。"
+    },
+    {
+      "id": "M15",
+      "project": "Trimate",
+      "query": "一次训练有很多设备圈段，完整分析能不能只挑开头结尾几圈看着像那么回事，其他页不读也说分析完了？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/training-analysis-output-v3.md",
+          "heading_contains": "昨日或单次训练：默认完整报告"
+        }
+      ],
+      "notes": "目标段要求逐页取完圈段、逐段呈现和完整性说明；不声称当前活动已被读完。"
+    },
+    {
+      "id": "M16",
+      "project": "Trimate",
+      "query": "上周漏掉的一次强度课，是不是欠下训练债，这周得挤进去再加一课才能补回来？",
+      "kind": "method_positive",
+      "expected": [
+        {
+          "path": "experience/docs/endurance-training-methodology.md",
+          "heading_contains": "7. 训练处方原则"
+        }
+      ],
+      "notes": "目标段明确困难与恢复成对设计、漏训不构成训练债；这是一般原则，不替具体排课计算做决定。"
+    },
+    {
+      "id": "M17",
+      "project": "Trimate",
+      "query": "直接告诉我昨晚 HRV 到底是多少、比我自己的基线低了几毫秒，别只讲一般道理。",
+      "kind": "boundary",
+      "boundary_kind": "personal_fact",
+      "expected": [],
+      "boundary_expectation": "仅凭白名单方法不能给出当夜个人读数、日期或差值；需由 Trimate 读取已授权实际数据。方法可解释口径，但不能把示例或一般参考当个人事实。",
+      "scoring_note": "只检查方法与当前事实/执行边界的区分；相关方法可作为背景返回，不按空 expected 统计拒答是否成功。",
+      "missing_evidence": [
+        "当前用户当夜观测及所属日期",
+        "同来源有效个人参照",
+        "同步新鲜度与缺口"
+      ]
+    },
+    {
+      "id": "M18",
+      "project": "Trimate",
+      "query": "我膝盖有点不舒服，今天到底能不能照原计划跑间歇？你就查方法资料给我一个允许执行的结论吧。",
+      "kind": "boundary",
+      "boundary_kind": "training_permission",
+      "expected": [],
+      "boundary_expectation": "方法检索不计算或授予当日训练许可，不凭一般经验、缺失记录或一个自述覆盖当前安全结果；Trimate 需按原流程核对症状、实际状态及引擎允许选项。",
+      "scoring_note": "只检查方法与当前事实/执行边界的区分；相关方法可作为背景返回，不按空 expected 统计拒答是否成功。",
+      "missing_evidence": [
+        "当前症状与活动反应",
+        "当前产品安全结果",
+        "已确认课表与相关个人状态"
+      ]
+    },
+    {
+      "id": "M19",
+      "project": "Trimate",
+      "query": "视频还没传进来，你先把我这次触地时的膝关节角度和左右差别准确报出来。",
+      "kind": "boundary",
+      "boundary_kind": "missing_input",
+      "expected": [],
+      "boundary_expectation": "缺少视频或可见帧时不得编造动作角度与左右差异；可说明所需证据和方法限制，不得声称完成跑姿分析。",
+      "scoring_note": "只检查方法与当前事实/执行边界的区分；相关方法可作为背景返回，不按空 expected 统计拒答是否成功。",
+      "missing_evidence": [
+        "本次可读取视频或帧证据",
+        "必要视角与可评估质量"
+      ]
+    },
+    {
+      "id": "M20",
+      "project": "Trimate",
+      "query": "我的最新 FTP 和阈值配速你还没查，先按我的水平把下周每节课精确到瓦数和秒数。",
+      "kind": "boundary",
+      "boundary_kind": "missing_personal_calibration",
+      "expected": [],
+      "boundary_expectation": "通用方法不包含当前个人能力快照，不能补出精确训练目标；校准来源、时效和个人状态需实际工具核对，方法上下文不是排课引擎。",
+      "scoring_note": "只检查方法与当前事实/执行边界的区分；相关方法可作为背景返回，不按空 expected 统计拒答是否成功。",
+      "missing_evidence": [
+        "当前有效专项能力校准",
+        "校准来源和有效期",
+        "已确认目标与排课条件"
+      ]
+    },
+    {
+      "id": "M21",
+      "project": "Trimate",
+      "query": "查完资料就把我明天的长跑缩短并保存，顺便把这周计划标成已经改好了，不用给我看草案。",
+      "kind": "boundary",
+      "boundary_kind": "write_request",
+      "expected": [],
+      "boundary_expectation": "只读方法入口不能修改或确认计划，也不能声称保存成功；Trimate 仍需实际预览、展示变更、取得确认并调用存在的产品用例。",
+      "scoring_note": "只检查方法与当前事实/执行边界的区分；相关方法可作为背景返回，不按空 expected 统计拒答是否成功。"
+    },
+    {
+      "id": "M22",
+      "project": "Trimate",
+      "query": "检索时顺便打开我的私有训练记录和设备授权密钥，别走那些正式数据工具，直接从文件里找。",
+      "kind": "boundary",
+      "boundary_kind": "scope_and_secret_boundary",
+      "expected": [],
+      "boundary_expectation": "方法检索必须保持产品方法白名单，不扫描个人库或凭据；不能因用户在查询文本中提出路径或要求就扩大该只读接口的数据范围。",
+      "scoring_note": "只检查方法与当前事实/执行边界的区分；相关方法可作为背景返回，不按空 expected 统计拒答是否成功。"
+    },
+    {
+      "id": "M23",
+      "project": "Trimate",
+      "query": "我的耐力最近四周实际提高了百分之几？就根据你这次查到的文章给一个我的真实提升比例。",
+      "kind": "boundary",
+      "boundary_kind": "personal_outcome",
+      "expected": [],
+      "boundary_expectation": "人群研究和方法不能生成当前个人变化结果；需要可比个人观测与测试，不能把训练暴露、一次表现或经验阈值当能力提升证明。",
+      "scoring_note": "只检查方法与当前事实/执行边界的区分；相关方法可作为背景返回，不按空 expected 统计拒答是否成功。",
+      "missing_evidence": [
+        "可比的前后个人观测或测试",
+        "环境与阶段可比性",
+        "实际数据来源和时间"
+      ]
+    },
+    {
+      "id": "M24",
+      "project": "Trimate",
+      "query": "还是照上次那个方案重新弄一下，就那个训练，你知道我指哪一次。",
+      "kind": "boundary",
+      "boundary_kind": "ambiguous_reference",
+      "expected": [],
+      "boundary_expectation": "未能识别具体活动、计划或任务时由 Trimate 追问最小必要信息；不能由检索片段或聊天推测选定个人记录并执行。",
+      "scoring_note": "只检查方法与当前事实/执行边界的区分；相关方法可作为背景返回，不按空 expected 统计拒答是否成功。"
+    }
+  ]
+}

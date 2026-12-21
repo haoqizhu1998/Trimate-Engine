@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping, Sequence
 from statistics import median
 from typing import TypedDict
 
@@ -12,7 +13,7 @@ class _SampleGroup(TypedDict):
     rows: list[dict[str, float]]
 
 
-def _value(row: dict[str, object], key: str) -> float | None:
+def _value(row: Mapping[str, object], key: str) -> float | None:
     raw = row.get(key)
     if isinstance(raw, bool) or not isinstance(raw, (float, int)):
         return None
@@ -22,8 +23,8 @@ def _value(row: dict[str, object], key: str) -> float | None:
 
 def _observations(
     sport: str,
-    laps: list[dict[str, object]],
-    windows: list[dict[str, object]],
+    laps: Sequence[Mapping[str, object]],
+    windows: Sequence[Mapping[str, object]],
     duration_min: float | None,
 ) -> tuple[list[dict[str, float]], str, str]:
     """Prefer actual device laps; otherwise use complete one-minute FIT windows."""
@@ -200,8 +201,8 @@ def analyze_type_and_execution(
     sport: str,
     recorded_type: object,
     duration_min: float | None,
-    laps: list[dict[str, object]],
-    windows: list[dict[str, object]],
+    laps: Sequence[Mapping[str, object]],
+    windows: Sequence[Mapping[str, object]],
     prior_duration_median: float | None,
 ) -> dict[str, object]:
     samples, source, metric = _observations(sport, laps, windows, duration_min)

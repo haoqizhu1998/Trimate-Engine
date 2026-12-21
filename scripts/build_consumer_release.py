@@ -15,6 +15,7 @@ import zipfile
 from pathlib import Path
 
 from athlete_growth.experience.bundle import build_bundle
+from athlete_growth.interfaces.web.server import ASSETS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,7 +43,7 @@ def _zip_contents(source: Path, destination: Path) -> None:
 
 
 def _validate_product_wheel(wheel: Path) -> None:
-    """Reject accidental extra files before making a user-facing archive."""
+    """Reject unexpected files and incomplete bundles before distributing a wheel."""
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
         has_experience = any(
@@ -61,6 +62,20 @@ def _validate_product_wheel(wheel: Path) -> None:
                 )
             ):
                 raise ValueError(f"unexpected wheel member: {name}")
+
+        # A same-version wheel may predate the Web UI. Match the current service
+        # modules and every file served by its static route table.
+        source = ROOT / "src"
+        web = source / "athlete_growth/interfaces/web"
+        required = {
+            "athlete_growth/interfaces/cli/main.py",
+            "athlete_growth/adapters/ai/deepseek.py",
+            *(p.relative_to(source).as_posix() for p in web.rglob("*.py")),
+            *(f"athlete_growth/interfaces/web/static/{name}" for name, _ in ASSETS.values()),
+        }
+        for name in sorted(required):
+            if name not in names or not archive.getinfo(name).file_size:
+                raise ValueError(f"wheel has missing or empty Web component: {name}")
 
 
 def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
@@ -100,16 +115,29 @@ def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
         shutil.copy2(wheel, consumer / wheel.name)
         shutil.copy2(generic / "agent.md", consumer / "Trimate常驻指令.md")
         shutil.copy2(ROOT / "packaging" / "common" / "bootstrap-local.py", consumer)
-        for name in ("安装Trimate.command", "开始使用.command", "卸载Trimate.command"):
+        for name in (
+            "打开Trimate.command", "安装Trimate.command", "开始使用.command", "卸载Trimate.command",
+        ):
             target = consumer / name
             shutil.copy2(ROOT / "packaging" / "macos" / name, target)
             target.chmod(0o755)
         (consumer / "使用说明.md").write_text(
             "# Trimate Mac 安装包\n\n"
+            "直接看网页请双击 `打开Trimate.command`。首次安装需要网络，"
+            "随后浏览器会打开本机网页。保留终端窗口即可使用。\n\n"
+            "## 连接桌面 AI（可选）\n\n"
             "1. 解压后双击 `安装Trimate.command`，选择 DeepSeek Harness、WorkBuddy 或 Codex；"
             "首次安装需要网络。\n"
             "2. Harness / WorkBuddy 用户在宿主中打开打印出的专用工作区，信任项目并新建对话。"
             "让 AI 调用 get_runtime_status 核对实际 MCP 连接。\n\n"
+            "## 打开本机 Web\n\n"
+            "使用默认安装位置时，在终端中运行以下命令。\n\n"
+            "```bash\n"
+            '"$HOME/.local/share/athlete-growth/venv/bin/athlete-growth" web --open\n'
+            "```\n\n"
+            "浏览器会打开本机看板。请保留终端窗口，按 Ctrl+C 可以停止服务。"
+            "启动链接仅供本人本次使用，请勿分享。\n\n"
+            "## 连接设备\n\n"
             "佳明、高驰属于产品通用数据来源，由每位用户自行授权。"
             "佳明国际区在本机运行 `athlete-growth garmin-global-connect`，"
             "隐藏输入本人创建的 Personal API Key，验证成功后自动启用同步策略。"
@@ -132,7 +160,7 @@ def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
         shutil.copy2(generic / "agent.md", windows / "Trimate常驻指令.md")
         shutil.copy2(ROOT / "packaging" / "common" / "bootstrap-local.py", windows)
         for name in (
-            "Install-Windows.cmd", "Install-Windows.ps1", "Start-Windows.cmd",
+            "Open-Trimate.cmd", "Install-Windows.cmd", "Install-Windows.ps1", "Start-Windows.cmd",
             "Start-Windows.ps1", "Uninstall-Windows.cmd", "Uninstall-Windows.ps1",
         ):
             source = ROOT / "packaging" / "windows" / name
@@ -144,6 +172,9 @@ def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
                 target.write_bytes(content.replace(b"\n", b"\r\n"))
         (windows / "使用说明.md").write_text(
             "# Trimate Windows 安装包\n\n"
+            "直接看网页请双击 `Open-Trimate.cmd`。首次安装需要网络，"
+            "随后浏览器会打开本机网页。保留命令窗口即可使用。\n\n"
+            "## 连接桌面 AI（可选）\n\n"
             "解压后双击 `Install-Windows.cmd`。安装程序会配置 Python 环境、"
             "个人档案；可选择 DeepSeek Harness、WorkBuddy 或 Codex。首次安装需要网络。"
             "Harness / WorkBuddy 用户在宿主中打开打印出的专用工作区，信任并新建对话。"
@@ -153,7 +184,14 @@ def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
             "让 AI 主动查询并写入私有库；华米另可试用定时同步。"
             "苹果健康的主动查询目前需要 iPhone 与 Mac 本地桥接，Windows 不支持该路径。"
             "完成后回到当前 AI 对话检查本机 MCP 连接。个人数据保存在用户目录的"
-            "`.athlete-growth`，不会随安装包分享。\n",
+            "`.athlete-growth`，不会随安装包分享。\n\n"
+            "## 打开本机 Web\n\n"
+            "使用默认安装位置时，在 PowerShell 中运行以下命令。\n\n"
+            "```powershell\n"
+            r'& "$env:LOCALAPPDATA\AthleteGrowth\venv\Scripts\athlete-growth.exe" web --open'
+            "\n```\n\n"
+            "浏览器会打开本机看板。请保留终端窗口，按 Ctrl+C 可以停止服务。"
+            "启动链接仅供本人本次使用，请勿分享。\n",
             encoding="utf-8",
         )
         # The conversation package is a single attachment with a readable entry

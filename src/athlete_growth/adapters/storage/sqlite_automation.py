@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
-from athlete_growth.application.automation.models import (
+from athlete_growth.domain.automation import (
     LEGACY_PROJECTION_UNAVAILABLE,
     AnalysisSnapshot,
     DataChangeSet,
@@ -25,7 +25,7 @@ from athlete_growth.application.automation.models import (
 from athlete_growth.domain.records import JsonValue
 
 if TYPE_CHECKING:
-    from athlete_growth.application.ingest.service import IngestionResult
+    from athlete_growth.ports.ingestion import IngestionResult
 
 
 class SQLiteAutomationRepository:

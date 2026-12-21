@@ -5,15 +5,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import sqlite3
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from time import sleep
 from zoneinfo import ZoneInfo
 
-from athlete_growth.adapters.storage.sqlite_records import SQLiteRecordStore
 from athlete_growth.domain.identifiers import require_strict_child
 from athlete_growth.domain.records import CanonicalRecord, EvidenceRef, JsonValue
 from athlete_growth.ports.data_source import (
@@ -22,34 +19,16 @@ from athlete_growth.ports.data_source import (
     SyncBatch,
     SyncWindow,
 )
+from athlete_growth.ports.ingestion import IngestionResult as IngestionResult
+from athlete_growth.ports.ingestion import IngestionStore
 
 
-@dataclass(frozen=True, slots=True)
-class IngestionResult:
-    inserted: int
-    updated: int
-    retired: int
-    duplicates: int
-    raw_files: int
-    changed_record_ids: tuple[str, ...] = ()
-    affected_dates: tuple[date, ...] = ()
-    staged_raw_files: tuple[tuple[Path, Path], ...] = field(
-        default=(),
-        repr=False,
-        compare=False,
-    )
-
-    @property
-    def has_changes(self) -> bool:
-        return self.inserted > 0 or self.updated > 0 or self.retired > 0
-
-
-class IngestionService:
+class IngestionService[Tx]:
     def __init__(
         self,
         *,
         athlete_id: str,
-        store: SQLiteRecordStore,
+        store: IngestionStore[Tx],
         raw_dir: Path,
         timezone_name: str = "UTC",
     ) -> None:
@@ -62,7 +41,7 @@ class IngestionService:
         self,
         batch: SyncBatch,
         *,
-        connection: sqlite3.Connection | None = None,
+        connection: Tx | None = None,
         raw_staging_dir: Path | None = None,
     ) -> IngestionResult:
         if raw_staging_dir is not None:
@@ -280,7 +259,7 @@ class IngestionService:
         canonical_payload: Mapping[str, JsonValue],
         current_by_source: dict[tuple[str, str, str], list[CanonicalRecord]],
         *,
-        connection: sqlite3.Connection | None,
+        connection: Tx | None,
     ) -> tuple[CanonicalRecord, ...]:
         """Replace legacy per-day fragments once a canonical daily row arrives."""
         if raw.kind == "body-weight" and ":body-weight:" not in raw.source_id:
@@ -312,7 +291,7 @@ class IngestionService:
         current_by_source: dict[tuple[str, str, str], list[CanonicalRecord]],
         matches: Callable[[str], bool],
         *,
-        connection: sqlite3.Connection | None,
+        connection: Tx | None,
     ) -> tuple[CanonicalRecord, ...]:
         retired: list[CanonicalRecord] = []
         for source_key in list(current_by_source):
