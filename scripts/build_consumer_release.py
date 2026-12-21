@@ -115,12 +115,17 @@ def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
         shutil.copy2(wheel, consumer / wheel.name)
         shutil.copy2(generic / "agent.md", consumer / "Trimate常驻指令.md")
         shutil.copy2(ROOT / "packaging" / "common" / "bootstrap-local.py", consumer)
-        for name in ("安装Trimate.command", "开始使用.command", "卸载Trimate.command"):
+        for name in (
+            "打开Trimate.command", "安装Trimate.command", "开始使用.command", "卸载Trimate.command",
+        ):
             target = consumer / name
             shutil.copy2(ROOT / "packaging" / "macos" / name, target)
             target.chmod(0o755)
         (consumer / "使用说明.md").write_text(
             "# Trimate Mac 安装包\n\n"
+            "直接看网页请双击 `打开Trimate.command`。首次安装需要网络，"
+            "随后浏览器会打开本机网页。保留终端窗口即可使用。\n\n"
+            "## 连接桌面 AI（可选）\n\n"
             "1. 解压后双击 `安装Trimate.command`，选择 DeepSeek Harness、WorkBuddy 或 Codex；"
             "首次安装需要网络。\n"
             "2. Harness / WorkBuddy 用户在宿主中打开打印出的专用工作区，信任项目并新建对话。"
@@ -155,7 +160,7 @@ def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
         shutil.copy2(generic / "agent.md", windows / "Trimate常驻指令.md")
         shutil.copy2(ROOT / "packaging" / "common" / "bootstrap-local.py", windows)
         for name in (
-            "Install-Windows.cmd", "Install-Windows.ps1", "Start-Windows.cmd",
+            "Open-Trimate.cmd", "Install-Windows.cmd", "Install-Windows.ps1", "Start-Windows.cmd",
             "Start-Windows.ps1", "Uninstall-Windows.cmd", "Uninstall-Windows.ps1",
         ):
             source = ROOT / "packaging" / "windows" / name
@@ -167,6 +172,9 @@ def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
                 target.write_bytes(content.replace(b"\n", b"\r\n"))
         (windows / "使用说明.md").write_text(
             "# Trimate Windows 安装包\n\n"
+            "直接看网页请双击 `Open-Trimate.cmd`。首次安装需要网络，"
+            "随后浏览器会打开本机网页。保留命令窗口即可使用。\n\n"
+            "## 连接桌面 AI（可选）\n\n"
             "解压后双击 `Install-Windows.cmd`。安装程序会配置 Python 环境、"
             "个人档案；可选择 DeepSeek Harness、WorkBuddy 或 Codex。首次安装需要网络。"
             "Harness / WorkBuddy 用户在宿主中打开打印出的专用工作区，信任并新建对话。"

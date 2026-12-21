@@ -161,6 +161,12 @@ class WorkBuddyReleaseTests(unittest.TestCase):
                 self.assertFalse(any("WorkBuddy-Skill.zip" in name for name in names))
                 self.assertFalse(any("workbuddy-mcp.json" in name for name in names))
                 self.assertIn("install/macOS/安装Trimate.command", names)
+                launcher = archive.getinfo("install/macOS/打开Trimate.command")
+                self.assertTrue((launcher.external_attr >> 16) & 0o100)
+                self.assertIn(b"\r\n", archive.read("install/Windows/Open-Trimate.cmd"))
+                welcome = archive.read("00-给用户看.md").decode("utf-8")
+                self.assertIn(launcher.filename, welcome)
+                self.assertIn("install/Windows/Open-Trimate.cmd", welcome)
                 self.assertIn("install/Windows/Install-Windows.cmd", names)
                 self.assertIn(
                     '"$HOME/.local/share/athlete-growth/venv/bin/athlete-growth" web --open',

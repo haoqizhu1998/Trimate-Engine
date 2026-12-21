@@ -3,7 +3,7 @@
 set -euo pipefail
 
 HOST=""
-VERSION="1.19.0"
+VERSION="1.20.1"
 DOWNLOAD_ONLY=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -15,7 +15,7 @@ while [ "$#" -gt 0 ]; do
 done
 VERSION="${VERSION#V}"
 if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "版本须为 1.19.0 这样的明确版本号。" >&2; exit 2
+  echo "版本须为 1.20.1 这样的明确版本号。" >&2; exit 2
 fi
 if [ "$HOST" != "deepseek-harness" ] && [ "$HOST" != "workbuddy" ]; then
   echo "请指定 --host deepseek-harness 或 --host workbuddy。" >&2; exit 2

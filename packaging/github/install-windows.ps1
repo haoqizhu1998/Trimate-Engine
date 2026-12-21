@@ -1,11 +1,11 @@
 ﻿param(
   [Parameter(Mandatory=$true)][ValidateSet('deepseek-harness', 'workbuddy')][string]$HostName,
-  [string]$Version = '1.19.0',
+  [string]$Version = '1.20.1',
   [switch]$DownloadOnly
 )
 $ErrorActionPreference = 'Stop'
 $releaseVersion = $Version -creplace '^V', ''
-if ($releaseVersion -notmatch '^\d+\.\d+\.\d+$') { throw '必须指定明确版本号，例如 1.19.0。' }
+if ($releaseVersion -notmatch '^\d+\.\d+\.\d+$') { throw '必须指定明确版本号，例如 1.20.1。' }
 $downloadRoot = Join-Path ([IO.Path]::GetTempPath()) ('trimate-github-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $downloadRoot | Out-Null
 $asset = "Trimate-V$releaseVersion.zip"

@@ -1,10 +1,21 @@
 # Trimate
 
-**用户安装：把本仓库链接发给 DeepSeek Harness（DPH）或 WorkBuddy（WB）桌面端，并说“请安装 Trimate 并引导我开始使用”。AI 请先读 [INSTALL.md](INSTALL.md)，按 V1.19.0 下载、校验并安装。** 无需用户手动传 ZIP、安装 Git 或编辑 MCP 配置；客户端授权、信任项目及设备登录仍由用户本人完成。
+**跑完打开地图，看看今天点亮了哪条新路。** Trimate 在你的电脑上整理训练日历、跑步足迹、身体指标和计划。日常查看无需 AI 客户端或模型密钥。
 
-**本机 Web 开发版**支持跑后查看新点亮的地图、对比同路线训练、浏览日历和身体数据。请先[安装当前分支源码](#安装与初始化)，再[打开本机 Web](#本机-web-与-deepseek)。公开安装包 V1.19.0 尚未包含网页。
+[下载 Trimate V1.20.1](https://github.com/haoqizhu1998/Trimate-Engine/releases/download/V1.20.1/Trimate-V1.20.1.zip) · [安装说明](INSTALL.md) · [版本更新与校验文件](https://github.com/haoqizhu1998/Trimate-Engine/releases/tag/V1.20.1)
 
-Trimate 将训练数据保存在用户自己的电脑上，用确定性算法生成日报、周报和安全提示。查看地图和训练分析无需连接模型。需要额外解读时，可选择把预览过的摘要和问题发给 DeepSeek。
+**直接打开网页**　完整解压安装包，双击对应文件。首次运行需要联网安装依赖。保留命令窗口，浏览器会打开本机网页。
+
+| 系统 | 双击打开 |
+|---|---|
+| macOS | `install/macOS/打开Trimate.command` |
+| Windows | `install/Windows/Open-Trimate.cmd` |
+
+已有档案会自动打开。首次使用请按提示建档，再手动记录训练或连接自己的运动设备。开启佳明后台同步后，新入库的户外跑步可以自动点亮[探索地图](#本机-web-与-deepseek)。
+
+**也可以把下面这句话交给 DeepSeek Harness 或 WorkBuddy 桌面端。** 安装助手请先读 [INSTALL.md](INSTALL.md)，下载并校验正式版，无需克隆仓库。
+
+> 请从 https://github.com/haoqizhu1998/Trimate-Engine 安装 Trimate，并引导我开始使用。
 
 ## 开源与个人数据
 
@@ -20,9 +31,9 @@ GPT/Codex、DeepSeek Harness、WorkBuddy、Coze 是平行的对话载体；佳�
 
 ## 当前状态
 
-当前源码另有只读方法检索 `get_method_context` / `athlete-growth method-context`（能力契约 1.27），用于给分析补齐方法原文、条件和引用；已做本机 CLI/MCP 与打包验证，尚未加入历史 V1.19.0 安装包。使用与评测见[方法检索文档](docs/method-knowledge-retrieval.md)。
+V1.20.1 新增本机 Web 和只读方法检索 `get_method_context`，可核对分析所依据的条件和方法原文。参见[版本说明](docs/releases/V1.20.1.md)和[方法检索文档](docs/method-knowledge-retrieval.md)。
 
-本分支包含 V1.20.1 有氧持续跑开发升级：强度控制、过程稳定性、后程耐力维持三项同等核心评价，附时间对齐、覆盖及可比性证据。当前公开 Release 与 GitHub 链接安装仍为 V1.19.0；开发包用于单独验收，尚未替换公开版本。
+有氧持续跑会并列展示强度控制、过程稳定性和后程耐力维持，标明时间对齐、数据覆盖和可比性限制。
 
 阶段 0–5 的本地功能和自动化测试已完成到仓库现有范围。阶段 5.5 已实现以下本地自动闭环：
 
@@ -75,7 +86,7 @@ Garmin/设备先把数据上传到产品可访问的来源
 
 ## 安装与初始化
 
-面向朋友的 ZIP 见 [GitHub 发布页](https://github.com/haoqizhu1998/Trimate-Engine/releases)；当前源码可在本地构建 `Trimate-V1.20.1.zip`。由具备本机执行能力的 DeepSeek Harness、WorkBuddy 或 GPT/Codex 对话识别入口并开始引导；本机数据连接与自动同步仍需宿主具备本机执行能力并由用户授权。包内的 Windows/Mac 安装文件及使用边界见 [普通用户交付](docs/workbuddy-consumer-install.md)。下面是源码开发安装步骤。
+普通用户请按[安装说明](INSTALL.md)下载对应版本的 ZIP。以下为源码开发步骤。
 
 日报、周报和每日决策预览可展示夜间 HRV 的最近一晚与滚动对比；测量口径、样本要求和训练解释边界见 [HRV 方法](experience/docs/hrv-recovery-methodology.md)。
 
@@ -100,7 +111,7 @@ athlete-growth status
 
 ### 本机 Web 与 DeepSeek
 
-当前开发分支提供九个本机页面，涵盖训练、身体指标、恢复与计划、地图、个人档案和设备。已安装源码依赖后，在项目目录运行以下命令即可使用。日常查看无需 Codex 或模型密钥。
+本机网页提供九个页面，涵盖训练、身体指标、恢复与计划、地图、个人档案和设备。已安装源码依赖时，在项目目录运行以下命令即可使用。
 
 ```bash
 . .venv/bin/activate

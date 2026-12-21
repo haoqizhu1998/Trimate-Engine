@@ -2,7 +2,7 @@
 
 ## 唯一交付文件
 
-给朋友发送 [GitHub 发布页](https://github.com/haoqizhu1998/Trimate-Engine/releases)已发布的 ZIP；当前源码本地构建文件为 `dist/consumer/Trimate-V1.20.1.zip`。版本号来自 `packaging/release-version.txt`；构建脚本验证新包完整性后，只保留当前版本的 Trimate ZIP。
+给朋友发送 [Trimate 仓库链接](https://github.com/haoqizhu1998/Trimate-Engine) 即可。按[安装说明](../INSTALL.md)下载 V1.20.1，完整解压后，macOS 双击 `install/macOS/打开Trimate.command`，Windows 双击 `install/Windows/Open-Trimate.cmd`。只用网页无需配置桌面 AI。
 
 朋友把 ZIP 作为附件发送到支持本机文件与命令的 DeepSeek Harness、WorkBuddy 或 GPT/Codex 本地对话，再说“开始使用 Trimate”。`00-请AI先读.md` 是 AI 入口；`product/` 包含常驻 Agent、17 个场景 Skill 和能力清单。AI 先运行本机自动安装入口：复用或建立默认空档案，配置 MCP；Harness / WorkBuddy 还会获得专用工作区、常驻指令和原生 Skill，随后核验工具是否真的加载。压缩包没有个人数据或设备凭据，不能仅凭附件声称已连接佳明、高驰或开启自动同步。
 
@@ -28,6 +28,4 @@ uv build --wheel --out-dir dist/wheels
 
 该检查使用隔离的应用、数据和宿主配置目录，不修改 `HOME`。它解压 ZIP、实际安装及再次安装引擎，验证两个宿主的配置保留和打包后 MCP 的握手；需要联网下载公开依赖。它不能替代 Windows、真实客户端和设备账号验收。工作区与命令见 [宿主安装](../experience/docs/host-installation.md)。
 
-连接本机后可调用 `get_runtime_status` 检查实际引擎/Agent/能力契约及工具清单；也可运行 `athlete-growth runtime-status`。2026-12-11 主工作区整合开发包（`dist/development/Trimate-V1.20.1.zip`）预期为引擎 0.21.1、Agent 1.20.1、能力契约 1.27、71 个工具，包含只读方法检索；此前独立有氧跑分支包为 70 个工具。公开 V1.19.0 包仍为引擎 0.20.0、Agent 1.19.0、能力契约 1.26、70 个工具。工具存在不能替代宿主常驻指令和真实设备授权验收。
-
-本分支新增有氧持续跑方法属于 V1.20.1 开发版，公开 GitHub Release/INSTALL 入口仍固定 V1.19.0，需经新的发布流程后更新。
+安装桌面 AI 连接后，调用 `get_runtime_status` 或运行 `athlete-growth runtime-status` 核对 V1.20.1。预期为引擎 0.21.1、Agent 1.20.1、能力契约 1.27、71 个工具。实际宿主加载和设备授权仍需分别验证。
