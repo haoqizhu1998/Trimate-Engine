@@ -81,6 +81,12 @@ def _build_parser() -> argparse.ArgumentParser:
     def add_home(command_parser: argparse.ArgumentParser) -> None:
         command_parser.add_argument("--data-home", type=Path, default=_default_data_home())
 
+    web = subcommands.add_parser("web", help="run the private loopback training dashboard")
+    add_home(web)
+    web.add_argument("--port", type=int, default=0, help="local port (automatic by default)")
+    web.add_argument("--open", action="store_true", help="open in the default browser")
+    web.add_argument("--maps-dir", type=Path, help="directory of personal offline map snapshots")
+
     add_home(subcommands.add_parser(
         "workbuddy-configure", help="add the local training data connector to WorkBuddy"
     ))
@@ -386,6 +392,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["status"] in {"ready", "no_match"} else 1
+    if args.command == "web":
+        from athlete_growth.interfaces.web.server import serve
+
+        return serve(
+            args.data_home.expanduser(), port=args.port, launch=args.open, maps_dir=args.maps_dir,
+        )
+
     home = args.data_home.expanduser().resolve()
     registry = ProfileRegistry(home / "config.toml")
 

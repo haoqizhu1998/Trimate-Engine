@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trimate · 个人训练</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/explorer.css">
+<script src="/explorer.js" defer></script>
+<link rel="stylesheet" href="/progress.css">
+<script src="/progress.js" defer></script>
+<link rel="stylesheet" href="/calendar.css">
+<script src="/calendar.js" defer></script>
+<link rel="stylesheet" href="/fields.css">
+<script src="/fields.js" defer></script>
+<link rel="stylesheet" href="/workbench.css">
+<script src="/workbench.js" defer></script>
+<link rel="stylesheet" href="/history.css">
+<script src="/history.js" defer></script>
+<link rel="stylesheet" href="/studio.css">
+<script src="/studio.js" defer></script>
+<link rel="stylesheet" href="/journey.css">
+<script src="/journey.js" defer></script>
+<script src="/app.js" nonce="__NONCE__" defer></script>
+</head>
+<body data-view="loading">
+<svg class="library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 5v6h-6m-10 8v-6h6"/><path d="M19.8 10a8 8 0 0 0-14-4M4.2 14a8 8 0 0 0 14 4"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="m9 5 1-3h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5Z"/><circle cx="12" cy="12" r="3.4"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="m10 3 2 7 7 2-7 2-2 7-2-7-7-2 7-2Zm9-2v6m-3-3h6m-3 13v5m-2.5-2.5h5"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 3a9.3 9.3 0 1 0 11 12Z"/><path d="M17 3v6m-3-3h6"/></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path d="M12 21 4 13C-2 6 6 0 12 6c5-6 14 0 8 7Z"/></symbol>
+  <symbol id="wave" viewBox="0 0 24 24"><path d="M1 12h5l3-9 5 18 3-12 2 3h4"/></symbol>
+  <symbol id="load" viewBox="0 0 24 24"><path d="M2 20h20M5 16v-5m5 5V6m5 10V9m5 7V3"/></symbol>
+  <symbol id="running" viewBox="0 0 24 24"><circle cx="16" cy="4" r="2"/><path d="m4 11 3-4 5 1 3 4h6m-8-4-4 7 6 2 2 5m-8-7-3 5H1"/></symbol>
+  <symbol id="cycling" viewBox="0 0 24 24"><circle cx="5" cy="16.5" r="4"/><circle cx="19" cy="16.5" r="4"/><path d="m5 16 5-8 5 1 4 7m-4-7 1-4h3M7 6h4m-2 0 3 10h-1"/></symbol>
+  <symbol id="swimming" viewBox="0 0 24 24"><circle cx="17" cy="9" r="2.4"/><path d="M3 14 12 9 7 4l5-2m-1 8 4 4M2 15q2 2 5 0t5 0 5 0 5 0M2 20q2 2 5 0t5 0 5 0 5 0"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+</svg>
+<header>
+  <div class="shell bar">
+    <div class="brand"><svg viewBox="0 0 44 36"><path d="M2 4h39L22 34l-7-11M8 14h15l-5 8"/></svg>Trimate</div>
+    <div class="jo-commands">
+      <button id="joBack" class="outline" aria-label="返回上一页" title="返回上一页" disabled><svg aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+      <button id="joSearch" class="outline" aria-label="搜索训练与功能"><svg aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜索<kbd id="joKeys">⌘ K</kbd></button>
+    </div>
+    <nav aria-label="主菜单">
+      <button data-page="today" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v8H3zM14 3h7v5h-7zM3 15h7v6H3zM14 12h7v9h-7z"/></svg>今日概览</button>
+      <button data-page="analysis" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V4m0 16h18M6 15l4-6 4 3 6-8m-5 0h5v5"/></svg>训练分析</button>
+      <button data-page="calendar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 14h1m3 0h1m3 0h1m-9 3h1m3 0h1"/></svg>训练日历</button>
+      <button data-page="health" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>身体数据</button>
+      <button data-page="progress" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9m-5 1L4 7m8-1v6l4 2"/></svg>恢复与计划</button>
+      <button data-page="explore" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zm7-3v15m6-12v15"/></svg>探索世界</button>
+      <button data-page="tools" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6m-3-3h6"/></svg>全部功能</button>
+      <button data-page="profile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21v-2a7 6 0 0 1 14 0v2M12 3a4 4 0 1 0 .01 8A4 4 0 0 0 12 3"/></svg>档案与偏好</button>
+      <button data-page="devices" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8l1 4H7zM7 18h10l-1 4H8zM6 6h12v12H6zM12 9v3l2 1"/></svg>设备与同步</button>
+    </nav>
+    <div class="barTools">
+      <div class="account-strip"><span id="initial">T</span><div><b id="account">本机档案</b><small id="accountInfo">私人训练空间</small></div></div>
+      <span id="sync"></span>
+      <button class="icon-btn" id="reload" aria-label="重新读取本机记录" title="重新读取本机记录"><svg><use href="#refresh"/></svg></button>
+      <button class="outline" id="settings"><svg><use href="#gear"/></svg>模型设置</button>
+    </div>
+  </div>
+</header>
+<div id="desk">
+<div hidden id="joChanged" role="status"><span></span><button class="link" id="joOpen"></button><button aria-label="收起更新" id="joDismiss">×</button></div>
+<main class="shell" id="main" aria-live="polite"><p class="empty">正在读取本机记录…</p></main>
+<section id="explore" hidden>
+ <div class="shell row">
+  <div class="switch"><button data-map="fog">城市迷雾</button><button data-map="routes">跑步足迹</button><button data-map="heat">热力图</button></div>
+  <span id="mapStatus" role="status"></span>
+ </div>
+ <div id="mapHolder"></div>
+</section>
+</div>
+<dialog id="dialog" aria-labelledby="dialogTitle">
+ <div class="row dialogTitle"><h2 id="dialogTitle"></h2><button id="exit" class="icon-btn" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+ <div id="dialogBody"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

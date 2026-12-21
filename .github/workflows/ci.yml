@@ -15,8 +15,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Install
         run: python -m pip install -e '.[dev]'
+      - name: Web syntax and behavior
+        run: |
+          for script in src/athlete_growth/interfaces/web/static/*.js; do
+            node --check "$script"
+          done
+          node --test tests/web/*.test.cjs tests/unit/test_web_milestones.cjs
       - name: Tests
         run: python -m unittest discover -s tests -q
       - name: Lint

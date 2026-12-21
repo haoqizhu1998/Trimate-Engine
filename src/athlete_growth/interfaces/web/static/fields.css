@@ -1,0 +1,44 @@
+.tf-fields{container-type:inline-size}
+.tf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;min-width:0}
+.tf-grid .tf-wide{grid-column:1/-1}
+.tf-input{display:grid;min-width:0;gap:6px}
+.tf-fields .tf-label{font-size:13px;color:#d8e6e9}
+.tf-fields :is(input:not([type=checkbox]),textarea,select){font-size:14px;width:100%;min-width:0;line-height:1.5}
+.tf-fields select{text-overflow:ellipsis}
+.tf-fields textarea{resize:vertical;min-height:64px}
+.tf-input small,.tf-group>p{line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
+.tf-input>button{width:fit-content}
+.tf-fields .outline{font-size:12px;color:var(--mint);padding:6px 12px}
+.tf-group{min-width:0;border-top:1px solid var(--border);padding-top:12px}
+.tf-group h3,.tf-group summary{font-size:14px;font-weight:550;padding:0}
+.tf-group summary{cursor:pointer;color:var(--mint)}
+.tf-group>p{margin-top:6px}
+.tf-group>div{margin-top:10px}
+.tf-group>div>button{margin:8px 8px 0 0}
+.tf-grid .tf-week{grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.tf-week input[type=number]{padding-inline:6px}
+.tf-chips{display:flex;gap:8px;flex-wrap:wrap}
+.tf-chips label{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;border:1px solid var(--border);border-radius:9px;padding:7px 10px}
+.tf-chips input{margin:0}
+.tf-no-supply{display:flex;align-items:center;gap:5px;font-size:13px}
+.tf-group textarea:disabled{opacity:.5}
+.tf-chips label:has(:checked){border-color:#43826f;background:#1e4038;color:var(--mint)}
+.tf-cards{display:grid;gap:10px}
+.tf-card{min-width:0;border:1px solid var(--border);border-radius:12px;padding:14px;background:#08151a55}
+.tf-card>.row{margin-bottom:8px}
+.tf-card>.row strong{font-size:13px}
+.tf-card>.row button{color:var(--muted)}
+@container(max-width:545px){
+  .tf-grid.tf-week{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container(max-width:425px){
+  .tf-grid:not(.tf-week){grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:520px){
+  .tf-fields{grid-template-columns:minmax(0,1fr)}
+  .tf-fields :is(input:not([type=checkbox]),textarea,select){font-size:16px}
+}
+.tf-revising{font-size:13px;color:var(--mint);padding:10px 14px;border-radius:10px;background:#20443988}
+.tf-score-track{background:#273c46;height:3px;border-radius:3px;overflow:hidden}
+.tf-score{height:100%;background:var(--mint);transition:width .16s}
+.tf-grid [hidden]{display:none!important}.tf-input:focus-within .tf-label{color:var(--mint)}

@@ -14,6 +14,22 @@ from athlete_growth.experience.workbuddy import (
 )
 
 
+def _web_wheel(wheel: Path, *, omit: str = "", empty: str = "") -> None:
+    source = Path(__file__).parents[2] / "src"
+    web = source / "athlete_growth/interfaces/web"
+    members = {
+        "athlete_growth/interfaces/cli/main.py",
+        "athlete_growth/adapters/ai/deepseek.py",
+        *(p.relative_to(source).as_posix() for p in web.rglob("*.py")),
+        *(p.relative_to(source).as_posix() for p in (web / "static").iterdir()
+          if p.suffix in {".html", ".css", ".js"}),
+    }
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("athlete_growth/experience/assets/agent.md", "agent")
+        for name in sorted(members - {omit}):
+            archive.writestr(name, "" if name == empty else "fixture")
+
+
 class WorkBuddyReleaseTests(unittest.TestCase):
     def test_optional_coros_connection_uses_official_china_mcp(self) -> None:
         path = Path(__file__).parents[2] / "packaging" / "connectors" / "coros-cn-mcp.json"
@@ -84,6 +100,27 @@ class WorkBuddyReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unexpected wheel member"):
                 _validate_product_wheel(wheel)
 
+    def test_wheel_rejects_incomplete_web_interface(self) -> None:
+        from scripts.build_consumer_release import _validate_product_wheel
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wheel = Path(tmp) / "athlete_growth-0.1.0-py3-none-any.whl"
+            for name in (
+                "athlete_growth/interfaces/cli/main.py",
+                "athlete_growth/adapters/ai/deepseek.py",
+                "athlete_growth/interfaces/web/server.py",
+                "athlete_growth/interfaces/web/onboarding.py",
+                "athlete_growth/interfaces/web/static/index.html",
+                "athlete_growth/interfaces/web/static/app.js",
+                "athlete_growth/interfaces/web/static/journey.css",
+            ):
+                for failure in ("omit", "empty"):
+                    with self.subTest(name=name, failure=failure):
+                        _web_wheel(wheel, **{failure: name})
+                        with self.assertRaisesRegex(ValueError, "missing or empty") as caught:
+                            _validate_product_wheel(wheel)
+                        self.assertIn(name, str(caught.exception))
+
     def test_single_bundle_contains_host_neutral_agent_and_both_installers(self) -> None:
         from scripts.build_consumer_release import _product_version, _release_version, build_release
 
@@ -92,8 +129,7 @@ class WorkBuddyReleaseTests(unittest.TestCase):
             product_version = _product_version()
             release_version = _release_version()
             wheel = root / f"athlete_growth-{product_version}-py3-none-any.whl"
-            with zipfile.ZipFile(wheel, "w") as archive:
-                archive.writestr("athlete_growth/experience/assets/agent.md", "agent")
+            _web_wheel(wheel)
             (root / "out").mkdir()
             (root / "out" / "Trimate-V0.0.1.zip").write_bytes(b"old release")
             outputs = build_release(root / "out", wheel)
@@ -126,6 +162,15 @@ class WorkBuddyReleaseTests(unittest.TestCase):
                 self.assertFalse(any("workbuddy-mcp.json" in name for name in names))
                 self.assertIn("install/macOS/安装Trimate.command", names)
                 self.assertIn("install/Windows/Install-Windows.cmd", names)
+                self.assertIn(
+                    '"$HOME/.local/share/athlete-growth/venv/bin/athlete-growth" web --open',
+                    archive.read("install/macOS/使用说明.md").decode("utf-8"),
+                )
+                self.assertIn(
+                    r'& "$env:LOCALAPPDATA\AthleteGrowth\venv\Scripts\athlete-growth.exe"'
+                    ' web --open',
+                    archive.read("install/Windows/使用说明.md").decode("utf-8"),
+                )
                 self.assertIn("install/macOS/bootstrap-local.py", names)
                 self.assertIn("install/Windows/bootstrap-local.py", names)
                 self.assertIn("install/macOS/Trimate常驻指令.md", names)

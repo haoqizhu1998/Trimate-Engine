@@ -29,6 +29,11 @@ flowchart TD
     MCP --> Facade[宿主能力入口]
     Facade --> Use[训练分析 / 目标计划 / 成长决策]
     CLI[本机 CLI] --> Use
+    User --> Web[本机 Web]
+    Web -->|只读看板和轨迹索引| Records
+    Web -->|当前跑步关联的定位证据| Raw
+    Web -->|逐次核对写入| MCP
+    Web -->|预览并逐次确认摘要| Flash[DeepSeek Flash]
     Use <--> Records[(用户私有标准库)]
     Use --> Review[报告与建议]
     Review --> Agent
@@ -55,7 +60,7 @@ flowchart TD
 | `ports` | 领域、其他端口 | 定义来源、记录仓库、事务、通知和模型服务契约 |
 | `application` | 领域、端口、其他用例 | 通过注入的端口编排同步和分析，不导入 SQLite 驱动或具体适配器 |
 | `adapters` | 实现端口，可复用应用用例 | 处理设备协议、SQLite、FIT 解码、通知和平台差异 |
-| `interfaces` | 入口及运行时组装 | CLI、宿主能力入口和 MCP，各自负责输入输出与调用授权 |
+| `interfaces` | 入口及运行时组装 | CLI、本机 Web、宿主能力入口和 MCP，各自负责输入输出与调用授权 |
 
 `ports/ingestion.py` 和 `ports/automation.py` 用同一个事务类型参数连接两类仓库。自动同步仍要求同一数据库文件。租约校验、标准记录更新、当前记录 ID 投影和变化集共享事务，提交和回滚由存储适配器负责。用户目录布局由 `application/vault.py` 统一定义。旧模型及目录布局导入路径保留兼容导出。
 
@@ -70,7 +75,11 @@ flowchart TD
 
 ### 3.2 对话与个人状态
 
-用户从 Trimate Agent 发起请求。Agent 先识别意图，再按需组合产品 Skill；Skill 规定训练场景的方法、追问、工具编排、证据解释、缺口处理与输出验收。宿主适配将常驻 Agent 与场景方法转换为各平台支持的指令、Skill、Workflow 或 UI。Agent/Skill 与版本化工具契约共同构成产品对话能力，不以某个宿主的 Prompt 为唯一源码。目标共创、计划预览、用户确认、版本保存与复盘属于应用用例，领域层负责可行性和安全约束，个人资料与计划状态保存在用户私有库中。未来 Web/App 可复用应用用例，不依赖对话宿主。具体决策见 [ADR 0012](adr/0012-always-on-training-partner-entry.md)。
+用户从 Trimate Agent 发起请求。Agent 先识别意图，再按需组合产品 Skill；Skill 规定训练场景的方法、追问、工具编排、证据解释、缺口处理与输出验收。宿主适配将常驻 Agent 与场景方法转换为各平台支持的指令、Skill、Workflow 或 UI。Agent/Skill 与版本化工具契约共同构成产品对话能力，不以某个宿主的 Prompt 为唯一源码。目标共创、计划预览、用户确认、版本保存与复盘属于应用用例，领域层负责可行性和安全约束，个人资料与计划状态保存在用户私有库中。本机 Web 以 SQLite 只读事务查询当前有效记录。训练页使用全历史，模型请求沿用受限窗口和指标白名单。个人页按本地记录关联设备，身体数据页按记录类型与来源分开显示。地图以当前跑步版本与证据文件变化为更新依据，坐标只经本机会话接口提供。路线对照在本机计算，仅返回活动引用和几何比较摘要。
+
+数据库按日期粗选，再按带偏移的实际时刻确定包含端点的起止范围。历史快照和当前记录使用同一比较方式，保留入库时的偏移，不重写历史资料。
+
+「全部功能」依照 MCP 工具目录生成表单，在进程内复用同一分发入口。所有标记为写入的工具先生成限时确认凭据，正式确认还需对应的成功预览或当前候选，核对档案和版本后执行。具体决策见 [ADR 0012](adr/0012-always-on-training-partner-entry.md)。
 
 Agent/Skill 产品资产应有稳定 ID、版本、适用场景、所需能力、输入缺口、输出要求与评测样例；宿主包声明所支持的版本和工具映射。模型负责理解与表达，工具负责读取真实状态和执行用例，领域规则负责确定性判断。宿主不支持原生 Skill 时，可用其 Agent 配置、工具描述或 Workflow 承载同一产品定义，但必须经过该宿主的工具调用和行为验收。任何模型都不能仅凭加载 Prompt 获得本地数据访问或写入权限。
 
@@ -146,8 +155,8 @@ MCP 工具现统一经宿主无关 facade 调用应用用例，不再通过 CLI 
 | 数据来源 | 佳明中国区与国际区轮询、文件导入、高驰试验性轮询、松拓/华米/华为/苹果授权桥接查询 | 高驰和桥接的真实账号验收、官方 Garmin 商业 OAuth/Push |
 | 调度 | macOS 用户级 `launchd` | Windows Task Scheduler、Linux systemd、容器/托管调度 |
 | 通知 | 本地 Inbox、macOS Notification Center | 邮件、移动推送、GPT/WorkBuddy/Coze 主动通知 |
-| 交互与接入 | CLI、宿主能力目录、本地 stdio MCP、产品 Agent/Skill、DeepSeek Harness 与 WorkBuddy 安装适配 | 两个桌面宿主新用户实测、Coze 适配、HTTP/OpenAPI、Web/App |
-| AI | Provider 端口与显式、可降级解释 | 托管模型编排与宿主级授权体验 |
+| 交互与接入 | CLI、单人本机 Web、宿主能力目录、本地 stdio MCP、产品 Agent/Skill、DeepSeek Harness 与 WorkBuddy 安装适配 | 两个桌面宿主新用户实测、Coze 适配、外部 HTTP/OpenAPI、移动端 |
+| AI | Provider 端口、本机 Web 逐次确认后直连 DeepSeek 解读 | 托管模型编排与宿主级授权体验 |
 
 Garmin 中国区适配器使用本地缓存会话和非官方 Garmin Connect 接口，不是官方商业集成。佳明国际区适配器使用用户自建的官方 Personal API Key，Key 与短期令牌独立存于本机私有目录；Personal API 仅供个人自用。两个来源均声明 `read_only=True`、`supports_write=False` 和 `delivery_mode="poll"`。
 

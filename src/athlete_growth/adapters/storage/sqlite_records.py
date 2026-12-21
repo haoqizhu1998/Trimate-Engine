@@ -7,10 +7,18 @@ import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from athlete_growth.domain.records import CanonicalRecord, EvidenceRef
+
+
+def _utc_bound(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.utcoffset() is None:
+        raise ValueError("record time bounds must be timezone-aware")
+    return value.astimezone(UTC)
 
 
 class SQLiteRecordStore:
@@ -210,25 +218,9 @@ class SQLiteRecordStore:
         end: datetime | None = None,
         connection: sqlite3.Connection | None = None,
     ) -> list[CanonicalRecord]:
-        clauses = ["athlete_id = ?", "is_current = 1"]
-        parameters: list[object] = [athlete_id]
-        if kind is not None:
-            clauses.append("kind = ?")
-            parameters.append(kind)
-        if start is not None:
-            clauses.append("occurred_at >= ?")
-            parameters.append(start.isoformat())
-        if end is not None:
-            clauses.append("occurred_at <= ?")
-            parameters.append(end.isoformat())
-        query = (
-            "SELECT * FROM canonical_records WHERE "
-            + " AND ".join(clauses)
-            + " ORDER BY occurred_at, record_id"
+        return self._list_records(
+            athlete_id, kind=kind, selected=None, start=start, end=end, connection=connection,
         )
-        with self._borrow_connection(connection) as active_connection:
-            rows = active_connection.execute(query, parameters).fetchall()
-        return [self._deserialize(row) for row in rows]
 
     def list_current_ids(
         self,
@@ -260,25 +252,54 @@ class SQLiteRecordStore:
     ) -> list[CanonicalRecord]:
         """Read exact historical versions from a durable projection watermark."""
 
-        selected = set(record_ids)
-        if not selected:
+        if not record_ids:
             return []
+        return self._list_records(
+            athlete_id, kind=None, selected=set(record_ids), start=start, end=end,
+            connection=connection,
+        )
+
+    def _list_records(
+        self,
+        athlete_id: str,
+        *,
+        kind: str | None,
+        selected: set[str] | None,
+        start: datetime | None,
+        end: datetime | None,
+        connection: sqlite3.Connection | None,
+    ) -> list[CanonicalRecord]:
+        """Read an inclusive instant range, retaining each record's original offset."""
         clauses = ["athlete_id = ?"]
         parameters: list[object] = [athlete_id]
-        if start is not None:
+        if selected is None:
+            clauses.append("is_current = 1")
+        if kind is not None:
+            clauses.append("kind = ?")
+            parameters.append(kind)
+
+        # Offsets can put an instant on either adjacent calendar date. Keep the
+        # indexed text range coarse and compare precisely before parsing JSON.
+        lower, upper = _utc_bound(start), _utc_bound(end)
+        if lower is not None and lower.date() > date.min:
             clauses.append("occurred_at >= ?")
-            parameters.append(start.isoformat())
-        if end is not None:
-            clauses.append("occurred_at <= ?")
-            parameters.append(end.isoformat())
-        query = (
-            "SELECT * FROM canonical_records WHERE "
-            + " AND ".join(clauses)
-            + " ORDER BY occurred_at, record_id"
-        )
+            parameters.append((lower.date() - timedelta(days=1)).isoformat())
+        if upper is not None and upper.date() < date.max - timedelta(days=1):
+            clauses.append("occurred_at < ?")
+            parameters.append((upper.date() + timedelta(days=2)).isoformat())
+        query = "SELECT * FROM canonical_records WHERE " + " AND ".join(clauses)
+        records: list[CanonicalRecord] = []
         with self._borrow_connection(connection) as active_connection:
-            rows = active_connection.execute(query, parameters).fetchall()
-        return [self._deserialize(row) for row in rows if row["record_id"] in selected]
+            for row in active_connection.execute(query, parameters):
+                if selected is not None and row["record_id"] not in selected:
+                    continue
+                stamp = datetime.fromisoformat(row["occurred_at"])
+                if (lower is not None and stamp < lower) or (upper is not None and stamp > upper):
+                    continue
+                records.append(self._deserialize(row, occurred_at=stamp))
+        # Normalize once per key instead of converting offsets on each comparison.
+        records.sort(key=lambda record: (record.occurred_at.astimezone(UTC), record.record_id))
+        return records
 
     def get_cursor(
         self,
@@ -340,7 +361,7 @@ class SQLiteRecordStore:
         )
 
     @staticmethod
-    def _deserialize(row: sqlite3.Row) -> CanonicalRecord:
+    def _deserialize(row: sqlite3.Row, *, occurred_at: datetime | None = None) -> CanonicalRecord:
         evidence = tuple(
             EvidenceRef(
                 source=item["source"],
@@ -354,7 +375,7 @@ class SQLiteRecordStore:
             record_id=row["record_id"],
             athlete_id=row["athlete_id"],
             kind=row["kind"],
-            occurred_at=datetime.fromisoformat(row["occurred_at"]),
+            occurred_at=occurred_at or datetime.fromisoformat(row["occurred_at"]),
             data=json.loads(row["data_json"]),
             evidence=evidence,
             quality_flags=tuple(json.loads(row["quality_flags_json"])),
