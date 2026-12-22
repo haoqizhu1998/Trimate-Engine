@@ -39,6 +39,42 @@
   .tf-fields :is(input:not([type=checkbox]),textarea,select){font-size:16px}
 }
 .tf-revising{font-size:13px;color:var(--mint);padding:10px 14px;border-radius:10px;background:#20443988}
-.tf-score-track{background:#273c46;height:3px;border-radius:3px;overflow:hidden}
-.tf-score{height:100%;background:var(--mint);transition:width .16s}
+.tf-amount,.tf-when{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px}
+.tf-amount .tf-unit{width:80px}
+.tf-time{padding:0;background:none;border:0}
+.tf-time summary{font-size:13px;color:var(--muted);padding:5px 0}
+.tf-time summary::after{content:'修改';color:var(--mint);margin-left:12px}
+.tf-time[open] summary::after{content:'收起'}
+.tf-when{margin-top:8px}
+.tf-when>.tf-label,.tf-when small{grid-column:1/-1}
+.tf-when button{grid-column:2;grid-row:2;align-self:stretch}
+.tf-fields .tf-when .outline{font-size:13px}
+.tf-progress{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;border-bottom:1px solid var(--border);padding-bottom:10px}
+.tf-progress strong{font-size:14px;font-weight:550;color:var(--mint)}
+.tf-progress strong:focus-visible{outline-offset:3px}
+.tf-step{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.tf-answers{min-width:0;padding:0;margin:0;border:0}
+.tf-answers legend.tf-label{padding:0;margin-bottom:6px;font-size:14px}
+.tf-score{color:var(--mint);margin-left:10px;font-size:13px}
+.tf-answers-row{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:3px}
+.tf-answers-row label{position:relative;display:block;cursor:pointer;min-width:0}
+.tf-answers-row input[type=radio]{position:absolute;width:100%;height:100%;inset:0;opacity:0;cursor:pointer;margin:0;padding:0}
+.tf-answers-row span{display:grid;place-items:center;min-height:36px;border-radius:7px;background:#0b181e;font-size:13px;color:#c8dbe1;border:1px solid var(--border)}
+/* A single scale per question. Keep the full target for each radio. */
+.tf-answers:not(.tf-yesno) .tf-answers-row{background:#0c181e;border-radius:10px;padding:3px}
+.tf-answers:not(.tf-yesno) input:not(:checked)+span{border:0;background:transparent;color:#b6cbd3}
+.tf-answers:not(.tf-yesno) input:not(:checked):hover+span{background:#1b313a;color:var(--fg)}
+.tf-answers-row input:checked+span{color:var(--bg);background:var(--mint);border-color:var(--mint);font-weight:650}
+.tf-answers-row label:hover span,.tf-answers-row label:focus-within span{border-color:var(--mint)}
+.tf-answers-row input:focus-visible+span{outline:2px solid var(--mint);outline-offset:2px}
+.tf-limits{display:flex;justify-content:space-between;gap:6px;margin-top:4px}
+.tf-yesno legend.tf-label{float:left;line-height:36px;margin-bottom:0}
+.tf-yesno .tf-answers-row{width:min(56%,320px);margin-left:auto;grid-template-columns:1fr 1fr}
+@container(max-width:650px){
+  .tf-answers-row{gap:2px}
+}
+@container(max-width:270px){
+  .tf-yesno legend.tf-label{float:none}
+  .tf-yesno .tf-answers-row{width:auto}
+}
 .tf-grid [hidden]{display:none!important}.tf-input:focus-within .tf-label{color:var(--mint)}

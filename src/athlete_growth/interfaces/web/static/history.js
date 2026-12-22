@@ -153,18 +153,18 @@
          <small>历史中位数</small><b>${value(comparable.median,k)}</b>
          <small>相对差值</small><b>${sign(comparable.difference_percent,2)}%</b></div>`
       :'<p class="note">当前数据缺少可比指标，或可参照的记录不足 3 次，未进行对比。</p>';
-    const peers=comparable.evidence_ids.map(id=>activities.get(id)).filter(Boolean);
-    return `<section class="panel"><div class="row"><h2>与过去的自己比较</h2><small>参照 ${n} 次</small></div>
+    const peers=(comparable.evidence_ids||[]).map(id=>activities.get(id)).filter(Boolean);
+    return `<details class="hx-peer"><summary>相似训练 · ${n} 次</summary>
       ${comparison}
       <p class="note">取此前 180 天同来源、同项目和同课型，距离及时长均相差不超过 20% 的最近 20 次记录。${pace(k)?'配速数值越小越快。':''}强度、路况与天气未控制，仅作描述。</p>
       ${peers.length?`<details class="hx-peers"><summary>查看和切换参照活动</summary>
         ${peers.map(row=>`<button data-compare="${esc(row.id)}"><span>${esc(row.date)} · ${esc(row.time)}</span>
            <span>${distance(row.distance_m)}</span><b>${value(row[k],k)}</b>${symbol('chevron')}</button>`).join('')}</details>`:''}
-    </section>`;
+    </details>`;
   }
   function feedback(d){
     const aerobic=d.aerobic;
-    if(!aerobic)return `<div class="notice"><h3>训练观察</h3>${d.feedback.map(v=>`<p>${esc(v)}</p>`).join('')}</div>`;
+    if(!aerobic)return `<div class="notice">${d.feedback.map(v=>`<p>${esc(v)}</p>`).join('')}</div>`;
     const {coverage:c,data_basis:basis,core_dimensions:axes}=aerobic;
     const late=axes.late_endurance_maintenance.evidence;
     const refs=['强度控制','过程稳定性','后程耐力维持'];
@@ -210,9 +210,9 @@
       'elevation_gain_m','elevation_loss_m','avg_temperature_c','grade_percent','distance_m','duration_min'];
     const options=(rows,keys)=>keys.filter(k=>k&&metrics[k]?.[3]&&rows.some(r=>valid(r[k])));
     const windowKeys=options(mins,minuteKeys),splitKeys=options(laps,lapMetrics);
-    if(!windowKeys.length&&!splitKeys.length){node.remove();return}
+    if(!windowKeys.length&&!splitKeys.length||Math.max(mins.length,laps.length)<2){node.remove();return}
     let minute=windowKeys.length>0&&(!splitKeys.length||mins.length>1);
-    let key;
+    let key=output(d.activity.sport);
     function refresh(){
       const rows=minute?mins:laps,keys=minute?windowKeys:splitKeys;
       if(!keys.includes(key))key=keys[0];
@@ -231,7 +231,9 @@
       }
       const grid=[max,(min+max)/2,min];
       if(pace(key))grid.reverse();
-      const desc=(minute?'FIT 分钟窗口，缺失时断开。速度与配速采用窗口经过时间，设备温度仅供参考。':'按设备圈顺序展示，圈长可能不同。')+(pace(key)?'配速越快，位置越高。':'');
+      const desc=(minute?'按分钟显示，缺失处断开。':'按设备圈顺序展示，圈长可能不同。')+
+        (minute&&(pace(key)||key.startsWith('speed_'))?'按这一分钟实际经过的时间计算。':'')+
+        (key.includes('temperature')?'设备温度仅供参考。':'')+(pace(key)?'配速越快，位置越高。':'');
       node.innerHTML=`<div class="row hx-plot-head"><h2>训练过程</h2>
         ${windowKeys.length&&splitKeys.length?`<div class="switch"><button data-src="time" aria-pressed="${minute}">分钟</button><button data-src="laps" aria-pressed="${!minute}">分圈</button></div>`:''}
         <select aria-label="图表指标">${keys.map(k=>`<option value="${k}" ${key===k?'selected':''}>${metrics[k][0]}${metrics[k][1]?' · '+metrics[k][1]:''}</option>`).join('')}</select></div>
@@ -260,8 +262,9 @@
         const extra=(minute?['heart_rate_bpm_median','speed_mps_from_elapsed','power_w_median','altitude_end_m']:['distance_m','duration_min','avg_hr','avg_power_w'])
           .filter(k=>k!==key&&valid(r[k])).map(k=>`<span>${metrics[k][0]} ${value(r[k],k)}</span>`).join('');
         node.querySelector('.hx-values').innerHTML=`<small>${title}</small><b>${measure}</b>${extra}`;
-        const target=node.parentElement.querySelector(minute?'.hx-windows':'.hx-laps');
+        const target=node.closest('.hx-detail').querySelector(minute?'.hx-windows':'.hx-laps');
         if(target){
+          target.dataset.focus=String(i);
           target.querySelector('tr.hx-active')?.classList.remove('hx-active');
           target.querySelector('[data-point="'+i+'"]')?.classList.add('hx-active');
         }
@@ -284,9 +287,8 @@
 
   function routeReview(a){
     if(a.sport!=='running')return '';
-    return `<section class="panel hx-route">
-      <div class="row"><div><h2>同路线复盘</h2><small>本次 · ${esc(a.date)}　${esc(a.time)} · ${distance(a.distance_m)}</small></div>
-        <button type="button" class="outline" id="hx-route-find">找相似路线</button></div>
+    return `<section class="panel hx-route" id="hx-similar" hidden>
+      <div class="row"><h2>同路线复盘</h2><small>本次 · ${esc(a.date)}　${esc(a.time)} · ${distance(a.distance_m)}</small></div>
       <div id="hx-route-results" role="status"></div>
       <details class="hx-rulebook"><summary>怎么判断路线相似</summary>
         <p>只查本次之前日期的跑步。两次至少各 800 米，记录里程相差不超过本次的 6%。排除采样过稀、定位跳点、缺口过大或轨迹与记录里程明显不符的活动。</p>
@@ -341,108 +343,305 @@
     picker.onchange=show;
     show();
   }
-  function details(a,d,activities,device){
-    const sport=a.sport;
-    const timeOnly=sport==='other'&&!(a.distance_m>0);
-    const main=timeOnly?
-      ['duration_min',...['avg_hr','max_hr','calories','training_load','steps'].filter(k=>valid(a[k])).slice(0,3)]:
-      ['distance_m','duration_min',output(sport),'avg_hr'].filter(Boolean);
+
+  // Keep the headline descriptive. A faster split is not a fitness judgement.
+  const mapEligible=a=>a.sport==='running'&&
+    !['indoor_running','virtual_run','treadmill_running'].includes(a.sport_type)&&
+    (!a.sources?.length||a.sources.some(s=>['garmin-cn','garmin-global'].includes(s)));
+  function noteFor(a,today){
+    const seed={kind:'body_status'};
+    if(a.date<today&&a.time)seed.localOccurredAt=a.date+'T'+a.time;
+    return seed;
+  }
+  function change(k,first,last){
+    if(!valid(first)||!valid(last)||first<=0||last<=0)return '';
+    const per=k==='pace_min_per_km'?'每公里':k==='pace_min_per_100m'?'每 100 米':'';
+    if(!per&&k!=='speed_km_per_hour')return '';
+    const diff=per?Math.round(last*60)-Math.round(first*60):
+      Math.round(last*10)-Math.round(first*10);
+    if(!diff)return per?'配速持平':'速度持平';
+    const direction=per?diff<0:diff>0;
+    return per+(direction?'快':'慢')+' '+(per?
+      (Math.abs(diff)>=60?Math.floor(Math.abs(diff)/60)+' 分 ':'')+
+      (Math.abs(diff)%60?Math.abs(diff)%60+' 秒':''):fmt(Math.abs(diff)/10,1)+' km/h').trim();
+  }
+  function takeaway(a,d){
+    const late=d.aerobic?.core_dimensions?.late_endurance_maintenance?.status;
+    const descriptions={
+      context_confounded:'前后程的环境或地形不同，暂不比较速度。',
+      observed_change_context_limited:'缺少环境或地形信息，前后程不宜直接比较。',
+      output_maintained:'后半程保持了前半程的速度。',
+      output_maintained_with_higher_hr:'后半程保持了速度，心率有所上升。',
+      output_higher:'后半程的速度比前半程更快。',
+      output_lower:'后半程的速度比前半程更慢。',
+      output_maintained_internal_response_unknown:'后半程速度保持稳定，心率变化未知。'
+    };
+    if(!d.gaps.length){
+      if(Object.hasOwn(descriptions,late))return descriptions[late];
+      const h=d.halves;
+      if(!d.aerobic&&h?.status==='descriptive'&&h.lap_count>=4&&h.lap_count%2===0){
+        const difference=change(h.metric,h.first_half_median,h.second_half_median);
+        const n=h.lap_count/2;
+        if(difference)return `按中位数看，后 ${n} 圈比前 ${n} 圈${difference}。`;
+      }
+    }
+    const c=d.comparable;
+    if(c?.status==='descriptive'&&c.sample_count>=3){
+      const difference=change(c.metric,c.median,c.current);
+      if(difference)return `和此前 ${c.sample_count} 次相似训练的中位数相比，这次${difference}。`;
+    }
+    if(d.laps.length>1)return `这次记录了 ${d.laps.length} 圈，${d.gaps.length?'部分数据不全，':''}可以逐圈回看。`;
+    if(d.windows.length>1)return '可以按分钟回看这次训练的变化。';
+    if(a.duration_min>0||a.distance_m>0){
+      const elapsed=Math.round(a.duration_min*60);
+      const time=[elapsed>=60?Math.floor(elapsed/60)+' 分钟':'',elapsed%60?elapsed%60+' 秒':''].filter(Boolean).join(' ');
+      const fact=a.duration_min>0&&time?'用时 '+time:'记录了 '+distance(a.distance_m);
+      return `这次${a.sport_label}${fact}，分段记录不足以比较前后程。`;
+    }
+    return `已记录这次${a.sport_label}，目前没有足够的数据比较前后程。`;
+  }
+  function headlineMetrics(a){
+    const keys=['distance_m','duration_min',output(a.sport),'avg_hr','avg_power_w','calories','steps','rpe','max_hr','training_load'];
+    return keys.filter(k=>k&&valid(a[k])&&(a[k]>0||['training_load','rpe'].includes(k))).slice(0,4);
+  }
+  function heroStat(a,k){
+    const text=k==='distance_m'?distance(a[k]):value(a[k],k);
+    const [score,...unit]=text.split(' ');
+    return `<div><small>${metrics[k][0]}</small><b>${score}</b>${unit.length?`<span>${unit.join(' ')}</span>`:''}</div>`;
+  }
+  function details(a,d,activities,device,today){
+    const sport=a.sport,withMap=mapEligible(a);
+    const main=headlineMetrics(a);
     const extras=Object.keys(metrics).filter(k=>!main.includes(k)&&valid(a[k]));
-    const featured=extras.filter(k=>!(timeOnly&&k==='distance_m')).slice(0,4);
-    const source=({partial:'详情不完整',complete:'详情已入库',summary_only:'活动摘要'})[a.detail_status];
-    const split=observationRows(d);
+    const source=({partial:'详情不完整',complete:'设备记录',summary_only:'活动摘要'})[a.detail_status];
     const history=d.halves;
-    const labels=`${esc(a.sport_label)} · ${esc(d.type)}`;
-    return `<article class="panel hx-summary">
-      <div class="row"><div class="identity">${sportMark(a)}<div><h2>${a.name?esc(a.name):labels}</h2>
-        <small>${a.name?labels+' · ':''}${esc(a.date)} ${esc(a.time)}</small></div></div>
+    const label=[a.name&&a.name!==a.sport_label?a.name:'',a.sport_label].filter(Boolean).join(' · ');
+    const activityType=d.type&&d.type!=='暂未识别'?` · ${esc(d.type)}`:'';
+    const tint=(sports[sport]||sports.other)[1];
+    return `<article class="panel hx-summary" style="--tint:${tint}">
+      <div class="row"><div class="identity">${sportMark(a)}<div><h2>${esc(label)}</h2>
+        <small>${esc(a.date)}　${esc(a.time)}${activityType}</small></div></div>
         <span class="hx-source">${esc(device||a.source_label)}</span></div>
-      <div class="hx-stat">${main.map(k=>stat(a,k)).join('')}</div>
-      <div class="hx-milestone" style="--tint:${(sports[sport]||sports.other)[1]}"></div>
-      <div class="hx-more">${featured.map(k=>stat(a,k)).join('')}</div>
-      <div class="row hx-actions"><button class="link" data-more="analysis">专项分析 ${symbol('chevron')}</button>
-        ${sport==='running'?'<button class="link" data-more="map">查看跑步地图 '+symbol('chevron')+'</button>':''}
-        <button class="link" data-more="plan">课表核对 ${symbol('chevron')}</button>
-        <button class="link" data-more="device">设备详情 ${symbol('chevron')}</button></div>
-      <details><summary>完整活动指标 · ${source||'本机记录'}</summary>
-        <div class="hx-more">${[...main,...extras].map(k=>stat(a,k)).join('')}</div>
-        <p class="note">数据源 ${esc(a.source_label)} · 原项目 ${esc(a.sport_type)}。配速与时速按活动总距离和已记录时长计算。</p>
-      </details></article>
+      <p class="hx-takeaway">${esc(takeaway(a,d))}</p>
+      ${main.length?`<div class="hx-stat">${main.map(k=>heroStat(a,k)).join('')}</div>`:''}
+      <div class="hx-actions">
+        <button class="primary" data-more="note">${symbol('heart')} ${a.date===today?'记练后体感':'补记当天体感'}</button>
+        ${withMap?`<button class="outline" data-more="map">${symbol('running')} 看本次足迹</button>
+        <button class="link" id="hx-route-find" aria-controls="hx-similar">找相似路线 ${symbol('chevron')}</button>`:''}
+        <button id="coach" class="link" data-more="coach">${symbol('star')} DeepSeek 解读</button>
+      </div>
+    </article>
+    ${withMap?routeReview(a):''}
+    <div class="hx-glance">
       <section class="panel hx-chart"></section>
-      ${routeReview(a)}
-      <section class="panel hx-execution"><div class="row"><h2>本次表现</h2><small>${esc(d.type)}</small></div>${feedback(d)}
-       ${history?.status==='descriptive'?`<p class="note">等圈数前后两组${metrics[history.metric][0]}中位数分别为 ${value(history.first_half_median,history.metric)}、${value(history.second_half_median,history.metric)}。后组相对差值 ${sign(history.difference_percent,2)}%。</p>`:''}
-       ${d.gaps.length?`<p class="note warning">${d.gaps.map(esc).join('。')}。</p>`:''}</section>
-      ${peerSummary(a,d.comparable,activities)}
-      <section class="panel hx-laps"><div class="row"><h2>设备分圈</h2><small>已读取 ${d.laps.length} 圈</small></div>
-        ${split.length?table(split,lapKeys):'<p class="note">没有设备分圈记录，未拆分或推算圈段。</p>'}
-        ${split.length>1?'<p class="note">相邻圈差值仅在圈长可比且数据充分时显示。不同训练意图和地形会影响结果。</p>':''}
+      <section class="panel hx-context">
+        <h2>和以前比</h2>
+        <div class="hx-milestone" style="--tint:${tint}"></div>
+        ${peerSummary(a,d.comparable,activities)}
       </section>
-      ${d.windows.length?`<details class="panel hx-windows"><summary>FIT 分钟窗口 · ${d.windows.length} 段${d.windows_truncated?' · 部分记录':''}</summary>
-        <p class="note">以记录开始时刻为起点，只展示可用的窗口和观测值。未采集的时间不填补。</p></details>`:''}`;
+    </div>
+    <section class="panel hx-execution">
+      <div class="row"><h2>本次观察</h2><button class="link" data-more="analysis">专项分析 ${symbol('chevron')}</button></div>
+      ${feedback(d)}
+      ${history?.status==='descriptive'&&metrics[history.metric]?`<p class="note">将圈数平分成两组，各取${metrics[history.metric][0]}的中位数。前组 ${value(history.first_half_median,history.metric)}，后组 ${value(history.second_half_median,history.metric)}，相差 ${sign(history.difference_percent,2)}%。</p>`:''}
+      ${d.gaps.length?`<p class="note warning">${d.gaps.map(esc).join('。')}。</p>`:''}
+    </section>
+    <section class="panel hx-breakdown">
+      ${d.laps.length?`<details class="hx-laps"><summary>逐圈记录 · ${d.laps.length} 圈</summary>
+        ${d.laps.length>1?'<p class="note">圈长相近并且数据充分时才比较相邻两圈。地形与训练目的会影响结果。</p>':''}
+      </details>`:''}
+      ${d.windows.length?`<details class="hx-windows"><summary>每分钟的记录 · ${d.windows.length} 段${d.windows_truncated?' · 部分记录':''}</summary>
+        <p class="note">从记录开始时计算，只显示设备采集到的读数。缺失时段不补值。</p></details>`:''}
+      <details><summary>全部指标 · ${source||'本机记录'}</summary>
+        <div class="hx-more">${[...main,...extras].map(k=>stat(a,k)).join('')}</div>
+        <p class="note">数据来源 ${esc(a.source_label)} · 原项目 ${esc(a.sport_type)}。配速与时速按活动总距离和已记录时长计算。</p>
+        <button class="link" data-more="device">设备详情 ${symbol('chevron')}</button>
+      </details>
+      <button class="link" data-more="plan">和课表核对这次训练 ${symbol('chevron')}</button>
+    </section>`;
   }
 
-  if(typeof window==='undefined'){module.exports={milestones,renderMilestone};return}
-  window.renderHistory=(data,options)=>{
-    const host=document.getElementById('main');
-    const {id,api,ask,openTool,openMap,deviceLabels=new Map(),selectedHardware=''}=options;
-    const all=data.activities,byId=new Map(all.map(a=>[a.id,a]));
-    const saved=options.restore;
-    let current=saved?.id||id||'', epoch=0, rows=[],metric=saved?.metric,origin=saved?.origin;
-    const root=document.createElement('div');
-    root.className='hx';
-    host.replaceChildren(root);
+  function filterActivities(all,filters,deviceLabels,today){
+    const {sport,days:range,'hx-start':start,'hx-end':end,'hx-device':device,'hx-sort':sort}=filters;
+    const search=filters['hx-search']?.toLowerCase().trim();
+    const rows=all.filter(a=>{
+      if(sport&&sport!==a.sport&&sport!=='kind:'+a.sport_type)return false;
+      if(device&&(device.startsWith('hardware:')?deviceLabels.get(a.id)!==device.slice(9):a.source_label!==device))return false;
+      if(range==='custom'&&((start&&a.date<start)||(end&&a.date>end)))return false;
+      if(range?.startsWith('year:')&&a.date.slice(0,4)!==range.slice(5))return false;
+      if(Number(range)>0&&(Date.parse(today)-Date.parse(a.date))/86400000>=Number(range))return false;
+      return !search||[a.name,a.sport_label,a.sport_type,a.date,a.source_label,a.time,deviceLabels.get(a.id)]
+        .join(' ').toLowerCase().includes(search);
+    });
+    if(sort==='asc')rows.reverse();
+    else if(sort&&sort!=='date')rows.sort((a,b)=>(b[sort]??-1)-(a[sort]??-1));
+    return rows;
+  }
+
+  function logEntry(a,device,selected,sort){
+    const k=sort==='training_load'?sort:output(a.sport);
+    const feature=valid(a[k])?k:['avg_hr','avg_power_w','calories','steps'].find(key=>valid(a[key]));
+    const name=a.name||a.sport_label;
+    const subtitle=[a.name&&a.name!==a.sport_label?a.sport_label:'',device||a.source_label].filter(Boolean).join(' · ');
+    return `<button class="hx-log" data-id="${esc(a.id)}" aria-pressed="${selected}">
+      ${sportMark(a)}<span class="hx-caption"><b>${esc(name)}</b><small>${esc(subtitle)}</small></span>
+      <span class="hx-date"><b>${esc(a.date)}</b><small>${esc(a.time)}</small></span>
+      <span class="hx-distance">${a.distance_m>0?`<b>${distance(a.distance_m)}</b><small>距离</small>`:''}</span>
+      <span class="hx-length">${valid(a.duration_min)?`<b>${duration(a.duration_min)}</b><small>时长</small>`:''}</span>
+      <span class="hx-read">${feature?`<b>${value(a[feature],feature)}</b><small>${metrics[feature][0]}</small>`:''}</span>
+      ${symbol('chevron')}</button>`;
+  }
+
+  function renderRecords(root,data,options){
+    const all=data.activities,{deviceLabels=new Map(),selectedHardware='',restore,openTool,route}=options;
     const q=selector=>root.querySelector(selector);
-    const distinct=(field)=>[...new Set(all.map(a=>a[field]).filter(Boolean))];
+    const distinct=field=>[...new Set(all.map(a=>a[field]).filter(Boolean))];
     const opts=arr=>arr.map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('');
     const types=[...new Map(all.map(a=>[a.sport_type,a.sport_label]))].sort((a,b)=>a[1].localeCompare(b[1],'zh'));
     const hardware=[...new Set([...all.map(a=>deviceLabels.get(a.id)),selectedHardware].filter(Boolean))];
-    root.innerHTML=`<div class="row head"><div class="title"><h1>训练分析</h1>
-      <span>${all.length?esc(all.at(-1).date)+' 至 '+esc(all[0].date)+' · ':''}共 ${fmt(all.length)} 次</span></div>
-      <button id="coach" class="primary" disabled>${symbol('star')} DeepSeek 解读</button></div>
-      <div class="hx-grid">
-        <aside class="panel hx-side">
-          <div class="row"><h2>训练记录</h2><button class="link" id="hx-reset">重置筛选</button></div>
+    const categories=Object.entries(sports).filter(([k])=>all.some(a=>a.sport===k));
+    root.innerHTML=`<div class="row head"><div class="title"><h1>训练记录</h1><span>${all.length?esc(all.at(-1).date)+' 至 '+esc(all[0].date):''}</span></div>
+      <button id="hx-add" class="outline">＋ 手动记录训练</button></div>
+      ${all.length?`<section class="panel hx-library">
+        <div class="hx-toolbar">
+          <div class="hx-categories" role="group" aria-label="快速选择运动">
+            <button data-sort-sport="">全部</button>${categories.map(([k,v])=>`<button data-sort-sport="${k}">${v[0]}</button>`).join('')}
+          </div>
           <input id="hx-search" type="search" placeholder="搜索名称、日期或项目" aria-label="搜索训练记录">
-          <div class="hx-filter">
-            <select id="sport" aria-label="运动项目"><option value="">全部项目</option>
-              ${opts(Object.entries(sports).filter(([k])=>all.some(a=>a.sport===k)).map(([k,v])=>[k,v[0]]))}
-              ${types.length?`<optgroup label="设备项目">${opts(types.map(([k,v])=>['kind:'+k,v]))}</optgroup>`:''}
-            </select>
-            <select id="days" aria-label="时间范围"><option value="">全部历史</option>
-              ${opts([7,28,90,365].map(n=>[n,'近 '+n+' 天']))}
-              ${opts([...new Set(all.map(a=>a.date.slice(0,4)))].map(y=>['year:'+y,y+' 年']))}
-              <option value="custom">自定义日期</option></select>
-          </div>
+          <button id="hx-refine" class="outline" aria-controls="hx-filters" aria-expanded="false">筛选与排序</button>
+        </div>
+        <div class="hx-filter" id="hx-filters" hidden>
+          <label>项目<select id="sport"><option value="">全部项目</option>
+            ${opts(categories.map(([k,v])=>[k,v[0]]))}
+            <optgroup label="设备项目">${opts(types.map(([k,v])=>['kind:'+k,v]))}</optgroup>
+          </select></label>
+          <label>时间范围<select id="days"><option value="">全部历史</option>
+            ${opts([7,28,90,365].map(n=>[n,'近 '+n+' 天']))}
+            ${opts([...new Set(all.map(a=>a.date.slice(0,4)))].map(y=>['year:'+y,y+' 年']))}
+            <option value="custom">自定义日期</option>
+          </select></label>
+          <label>设备和来源<select id="hx-device"><option value="">全部设备与来源</option>
+            ${hardware.length?`<optgroup label="记录设备">${opts(hardware.map(v=>['hardware:'+v,v]))}</optgroup>`:''}
+            <optgroup label="数据来源">${opts(distinct('source_label').map(v=>[v,v]))}</optgroup>
+          </select></label>
+          <label>排序<select id="hx-sort"><option value="date">最新在前</option><option value="asc">最早在前</option>
+            <option value="duration_min">时长最长</option><option value="distance_m">距离最长</option><option value="training_load">负荷最高</option>
+          </select></label>
           <div class="hx-dates" hidden><label>从<input type="date" id="hx-start" min="${esc(data.start_date)}" max="${esc(data.date)}"></label>
-           <label>至<input type="date" id="hx-end" min="${esc(data.start_date)}" max="${esc(data.date)}"></label></div>
-          <div class="hx-filter">
-            <select id="hx-device" aria-label="设备和数据来源"><option value="">全部设备与来源</option>
-              ${hardware.length?`<optgroup label="记录设备">${opts(hardware.map(v=>['hardware:'+v,v]))}</optgroup>`:''}
-              <optgroup label="数据来源">${opts(distinct('source_label').map(v=>[v,v]))}</optgroup></select>
-            <select id="hx-sort" aria-label="排序"><option value="date">最新在前</option><option value="asc">最早在前</option>
-              <option value="duration_min">时长最长</option><option value="distance_m">距离最长</option><option value="training_load">负荷最高</option></select>
-          </div>
-          <p class="small muted" id="count" role="status"></p>
-          <div class="hx-list" id="list"></div>
-        </aside>
-        <div class="hx-detail" id="detail"></div>
-      </div>`;
-    const list=q('#list'),panel=q('#detail'),coach=q('#coach'),scope=q('#days');
-    const controls=[...q('.hx-side').querySelectorAll('select,input')];
-    function remember(){
-      options.remember?.({
-        id:current,metric,origin,scrollTop:list.scrollTop,
-        filters:Object.fromEntries(controls.map(node=>[node.id,node.value]))
-      });
+            <label>至<input type="date" id="hx-end" min="${esc(data.start_date)}" max="${esc(data.date)}"></label></div>
+        </div>
+        <div class="row hx-count"><p class="small muted" id="count" role="status"></p><button class="link" id="hx-reset">重置筛选</button></div>
+        <div class="hx-list" id="list"></div><button id="hx-more" class="outline" hidden></button>
+      </section>`:`<div class="panel empty"><h2>从第一条记录开始</h2><p>连接运动设备后，训练就会出现在这里。也可以先手动记一次。</p>
+        <button id="hx-connect" class="outline">连接设备</button></div>`}`;
+    q('#hx-add').onclick=()=>openTool('preview_training_memory',{kind:'activity'});
+    if(!all.length){q('#hx-connect').onclick=()=>route('devices');return}
+    const list=q('#list'),filters=q('#hx-filters'),refine=q('#hx-refine'),more=q('#hx-more');
+    const controls=[...root.querySelectorAll('select,input')];
+    const batch=40;
+    let rows=[],shown=0;
+    function values(){return Object.fromEntries(controls.map(node=>[node.id,node.value]))}
+    function snapshot(){
+      return {view:'list',id:restore?.id,shown,filters:values(),expanded:!filters.hidden,scrollTop:window.scrollY};
     }
-    if(saved){
+    function expand(on){
+      filters.hidden=!on;
+      refine.setAttribute('aria-expanded',String(on));
+    }
+    if(restore){
       for(const node of controls){
-        if(typeof saved.filters?.[node.id]!=='string')continue;
-        node.value=saved.filters[node.id];
+        if(typeof restore.filters?.[node.id]!=='string')continue;
+        node.value=restore.filters[node.id];
         if(node.selectedIndex===-1)node.selectedIndex=0;
       }
     }else if(selectedHardware)q('#hx-device').value='hardware:'+selectedHardware;
+    expand(restore?.expanded??Boolean(selectedHardware));
+    function append(number){
+      const sort=q('#hx-sort').value;
+      let markup='';
+      const end=Math.min(rows.length,shown+number);
+      for(let i=shown;i<end;i++){
+        const a=rows[i],month=a.date.slice(0,7);
+        if((sort==='date'||sort==='asc')&&month!==rows[i-1]?.date.slice(0,7)){
+          markup+=`<h2>${esc(month.slice(0,4))} 年 ${Number(month.slice(5))} 月</h2>`;
+        }
+        markup+=logEntry(a,deviceLabels.get(a.id),restore?.id===a.id,sort);
+      }
+      list.insertAdjacentHTML('beforeend',markup);
+      shown=end;
+      more.hidden=shown>=rows.length;
+      more.textContent='查看更多 · 还有 '+fmt(rows.length-shown)+' 次';
+      options.remember?.(snapshot());
+    }
+    function refresh(init=false){
+      const filters=values(),custom=filters.days==='custom',sport=filters.sport;
+      const invalid=custom&&filters['hx-start']&&filters['hx-end']&&filters['hx-start']>filters['hx-end'];
+      q('.hx-dates').hidden=!custom;
+      const extra=[sport.startsWith('kind:'),filters.days,filters['hx-device'],filters['hx-sort']!=='date'].filter(Boolean).length;
+      refine.textContent='筛选与排序'+(extra?' · '+extra:'');
+      q('#hx-reset').hidden=!(sport||extra||filters['hx-search']);
+      for(const b of root.querySelectorAll('[data-sort-sport]')){
+        b.setAttribute('aria-pressed',String(b.dataset.sortSport===sport));
+      }
+      rows=invalid?[]:filterActivities(all,filters,deviceLabels,data.date);
+      const timed=rows.filter(r=>valid(r.duration_min)),minutes=timed.reduce((n,r)=>n+r.duration_min,0);
+      q('#count').textContent=invalid?'开始日期不能晚于结束日期':fmt(rows.length)+' 次训练'+
+        (timed.length?'　·　'+(timed.length===rows.length?'共 ':'已知 ')+(minutes>=60?fmt(minutes/60,1)+' 小时':fmt(minutes,1)+' 分钟'):'');
+      list.innerHTML=rows.length?'':'<p class="empty">没有符合条件的记录，换个项目或日期试试。</p>';
+      shown=0;append(init?Math.max(batch,restore?.shown||0):batch);
+    }
+    refine.onclick=()=>{expand(filters.hidden);options.remember?.(snapshot())};
+    list.onclick=e=>{
+      const b=e.target.closest('button[data-id]');if(!b)return;
+      const state={...snapshot(),id:b.dataset.id};
+      options.remember?.(state);
+      route('analysis',state.id,{restore:{...state,view:'detail',fromList:true}});
+    };
+    let timer;
+    q('#hx-search').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(root.isConnected)refresh()},130)};
+    filters.onchange=()=>refresh();
+    for(const b of root.querySelectorAll('[data-sort-sport]')){
+      b.onclick=()=>{q('#sport').value=b.dataset.sortSport;refresh()};
+    }
+    q('#hx-reset').onclick=()=>{
+      for(const node of controls){
+        if(node.tagName==='SELECT')node.selectedIndex=0;else node.value='';
+      }
+      refresh();
+    };
+    more.onclick=()=>append(batch);
+    refresh(true);
+    if(restore?.scrollTop)window.scrollTo(0,restore.scrollTop);
+  }
+
+  if(typeof window==='undefined'){
+    module.exports={milestones,renderMilestone,takeaway,headlineMetrics,mapEligible,noteFor,details,filterActivities,logEntry};
+    return;
+  }
+  window.renderHistory=(data,options)=>{
+    const host=document.getElementById('main');
+    const {id,api,ask,openTool,openMap,route,deviceLabels=new Map(),restore:saved}=options;
+    const root=document.createElement('div');
+    root.className='hx';
+    host.replaceChildren(root);
+    if(!id||saved?.view==='list'){renderRecords(root,data,options);return}
+    const all=data.activities,byId=new Map(all.map(a=>[a.id,a]));
+    const rows=filterActivities(all,saved?.filters||{},deviceLabels,data.date);
+    let current=saved?.id||id,epoch=0,metric=saved?.metric,origin=saved?.origin;
+    if(origin&&!byId.has(origin.id))origin=null;
+    const q=selector=>root.querySelector(selector);
+    root.innerHTML=`<div class="row head hx-nav">
+      <div class="title"><button class="link" id="hx-library">${symbol('chevron')} 训练记录</button><h1>训练复盘</h1></div>
+      <div class="hx-skip"><button class="outline" id="hx-prev" aria-label="列表上一条">${symbol('chevron')} 上一条</button>
+        <button class="outline" id="hx-next" aria-label="列表下一条">下一条 ${symbol('chevron')}</button></div>
+    </div>
+    <div class="hx-detail" id="detail"></div>`;
+    const panel=q('#detail');
+    q('#hx-library').onclick=()=>{
+      if(saved?.fromList)history.back();
+      else route('analysis','',{restore:{view:'list',id:current}});
+    };
+    function remember(){options.remember?.({...saved,view:'detail',id:current,metric,origin})}
     panel.onclick=e=>{
       if(e.target.closest('#hx-back')&&origin){
         const wanted=origin.id;
@@ -458,56 +657,52 @@
       if(!origin)origin={id:current,metric};
       load(wanted,true);
     };
-    function load(id,scroll=false){
-      const previous=current;
-      current=id;
-      for(const b of list.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.id===current));
-      const selected=list.querySelector('[aria-pressed="true"]');
-      if(selected){
-        const box=selected.getBoundingClientRect(),viewport=list.getBoundingClientRect();
-        if(box.top<viewport.top||box.bottom>viewport.bottom)list.scrollTop+=box.top-viewport.top;
+    function load(key,scroll=false){
+      current=key;
+      const index=rows.findIndex(a=>a.id===key);
+      for(const [selector,n] of [['#hx-prev',index-1],['#hx-next',index+1]]){
+        const button=q(selector),item=index<0?null:rows[n];
+        button.disabled=!item;
+        button.title=item?`${item.date} ${item.time} · ${item.sport_label}`:'';
+        button.onclick=()=>{if(item){origin=null;load(item.id,true)}};
       }
       remember();
-      if(scroll&&root.isConnected){
-        const top=panel.getBoundingClientRect().top;
-        if(top<0||window.innerWidth<=880)window.scrollBy(0,top-12);
-      }
-      // A change that leaves the current detail intact should not decode FIT again.
-      if(id&&id===previous&&panel.dataset.loaded===id){
-        if(!origin)q('.hx-return')?.remove();
-        return;
-      }
-      const ticket=++epoch;
-      coach.disabled=true;
-      panel.dataset.loaded='';
-      if(!id){
-        panel.innerHTML=all.length?'<div class="panel empty">当前范围暂无训练记录。请调整日期或项目。</div>':
-          '<div class="panel empty">尚未记录训练。同步设备后，即可在这里查看分圈与同项目历史。<br><button id="hx-connect" class="outline">查看设备与同步</button></div>';
-        if(!all.length)q('#hx-connect').onclick=()=>route('devices');
-        return;
-      }
-      const row=byId.get(id);
+      if(scroll)window.scrollTo(0,0);
+      const ticket=++epoch,row=byId.get(key);
       const back=origin&&byId.has(origin.id)?
-        `<div class="row hx-return"><button class="link" id="hx-back">‹ 回到 ${esc(byId.get(origin.id).date)} 的训练</button><small>${selected?'参照训练':'参照训练 · 超出当前筛选范围'}</small></div>`:'';
-      panel.innerHTML=back+'<div class="panel empty">正在读取训练记录和分圈…</div>';
-      api('session?id='+encodeURIComponent(id)).then(d=>{
+        `<div class="row hx-return"><button class="link" id="hx-back">‹ 回到 ${esc(byId.get(origin.id).date)} 的训练</button><small>${index>=0?'参照训练':'参照训练 · 超出当前筛选范围'}</small></div>`:'';
+      if(!row){
+        panel.innerHTML=back+'<div class="panel empty">这条记录已更新或暂时不可用，请从训练记录重新选择。</div>';
+        return;
+      }
+      panel.innerHTML=back+'<div class="panel empty">正在读取本次训练…</div>';
+      api('session?id='+encodeURIComponent(key)).then(d=>{
         if(ticket!==epoch||!root.isConnected)return;
         const activity={...row,...d.activity};
-        panel.innerHTML=back+details(activity,d,byId,deviceLabels.get(id));
-        renderMilestone(q('.hx-milestone'),activity,byId,metric,key=>{metric=key;remember()});
-        coach.disabled=false;
+        panel.innerHTML=back+details(activity,d,byId,deviceLabels.get(key),data.date);
+        renderMilestone(q('.hx-milestone'),activity,byId,metric,k=>{metric=k;remember()});
+        if(q('.hx-context').childElementCount<=1)q('.hx-context').remove();
         chart(q('.hx-chart'),d);
-        panel.dataset.loaded=id;
-        const windows=q('.hx-windows');
-        if(windows)windows.ontoggle=()=>{
-          if(windows.open&&!windows.querySelector('table'))windows.insertAdjacentHTML('beforeend',table(d.windows,minuteKeys,true));
-        };
+        if(!q('.hx-glance').childElementCount)q('.hx-glance').remove();
+        for(const minute of [true,false]){
+          const sheet=q(minute?'.hx-windows':'.hx-laps');
+          if(sheet)sheet.ontoggle=()=>{
+            if(!sheet.open||sheet.querySelector('table'))return;
+            const points=minute?d.windows:observationRows(d);
+            sheet.insertAdjacentHTML('beforeend',table(points,minute?minuteKeys:lapKeys,minute));
+            const index=sheet.dataset.focus;
+            if(index)sheet.querySelector(`[data-point="${index}"]`)?.classList.add('hx-active');
+          };
+        }
         const find=q('#hx-route-find'),results=q('#hx-route-results');
         async function compareRoute(initial){
           find.disabled=true;
+          const section=q('.hx-route');
+          section.hidden=false;
           results.textContent='正在本机比对历史跑步。首次解析轨迹可能需要约 15 秒。';
+          section.scrollIntoView({block:'nearest'});
           try{
-            const report=initial||await api('route-peers?id='+encodeURIComponent(id));
+            const report=initial||await api('route-peers?id='+encodeURIComponent(key));
             if(ticket===epoch&&results.isConnected)routeResult(results,report,activity,byId);
           }catch{
             if(ticket===epoch&&results.isConnected)results.textContent='暂未完成比对，请稍后重试。';
@@ -515,71 +710,25 @@
         }
         if(find){
           find.onclick=()=>compareRoute();
-          if(options.review&&options.id===id&&ticket===1&&!saved){
-            compareRoute(options.initialMatches);
-            q('.hx-route').scrollIntoView({block:'center'});
-          }
+          if(options.review&&options.id===key&&ticket===1&&!saved)compareRoute(options.initialMatches);
         }
         panel.querySelectorAll('[data-more]').forEach(b=>b.onclick=()=>{
           switch(b.dataset.more){
-            case 'map':openMap(id);break;
-            case 'plan':openTool('preview_plan_execution',{activity_id:id});break;
-            case 'analysis':openTool('analyze_session',{record_id:id});break;
-            case 'device':openTool('get_activity_detail',{record_id:id});break;
+            case 'map':openMap(key);break;
+            case 'coach':ask(key);break;
+            case 'note':openTool('preview_training_memory',noteFor(activity,data.date));break;
+            case 'plan':openTool('preview_plan_execution',{activity_id:key});break;
+            case 'analysis':openTool('analyze_session',{record_id:key});break;
+            case 'device':openTool('get_activity_detail',{record_id:key});break;
           }
         });
       }).catch(err=>{
         if(ticket===epoch&&root.isConnected){
           panel.innerHTML=back+`<div class="panel empty">${esc(err.message)}<br><button class="outline">重新读取</button></div>`;
-          panel.querySelector('.empty button').onclick=()=>load(id);
+          panel.querySelector('.empty button').onclick=()=>load(key);
         }
       });
     }
-    function filter(restore=false){
-      if(!restore)origin=null;
-      const sport=q('#sport').value,device=q('#hx-device').value,sort=q('#hx-sort').value;
-      const search=q('#hx-search').value.toLowerCase().trim(),range=scope.value;
-      const start=q('#hx-start').value,end=q('#hx-end').value;
-      q('.hx-dates').hidden=range!=='custom';
-      const invalid=range==='custom'&&start&&end&&start>end;
-      rows=invalid?[]:all.filter(a=>{
-        if(sport&&sport!==a.sport&&sport!=='kind:'+a.sport_type)return false;
-        if(device&&(device.startsWith('hardware:')?deviceLabels.get(a.id)!==device.slice(9):a.source_label!==device))return false;
-        if(range==='custom'&&((start&&a.date<start)||(end&&a.date>end)))return false;
-        if(range.startsWith('year:')&&a.date.slice(0,4)!==range.slice(5))return false;
-        if(Number(range)>0&&(Date.parse(data.date)-Date.parse(a.date))/86400000>=Number(range))return false;
-        const text=[a.name,a.sport_label,a.sport_type,a.date,a.source_label,a.time,deviceLabels.get(a.id)].join(' ').toLowerCase();
-        return !search||text.includes(search);
-      });
-      if(sort==='asc')rows.reverse();
-      else if(sort!=='date')rows.sort((a,b)=>(b[sort]??-1)-(a[sort]??-1));
-      const timed=rows.filter(r=>valid(r.duration_min));
-      q('#count').textContent=invalid?'开始日期不能晚于结束日期':fmt(rows.length)+' 次'+(timed.length?' · '+(timed.length===rows.length?'':'已知 ')+fmt(timed.reduce((n,r)=>n+r.duration_min,0)/60,1)+' 小时':'');
-      list.innerHTML=rows.map(a=>`<button class="hx-log" data-id="${esc(a.id)}">
-        ${sportMark(a)}<span><b>${esc(a.sport_label)}</b><small>${esc(a.date)} ${esc(a.time)}</small></span>
-        <span>${a.sport==='other'&&!(a.distance_m>0)?`<b>${duration(a.duration_min)}</b><small>时长</small>`:
-          `<b>${distance(a.distance_m)}</b><small>${duration(a.duration_min)}</small>`}</span>
-        ${a.name||deviceLabels.get(a.id)?`<span class="hx-caption" title="${esc(a.name)}">${esc([deviceLabels.get(a.id),a.name].filter(Boolean).join(' · '))}</span>`:''}</button>`).join('')||'<p class="empty">没有匹配的记录</p>';
-      if(restore&&saved)list.scrollTop=saved.scrollTop||0;
-      if(origin&&(!byId.has(current)||!byId.has(origin.id)))origin=null;
-      if(restore&&origin)load(current);
-      else load(rows.find(a=>a.id===current)?.id||rows[0]?.id||'');
-    }
-    function reset(id){
-      for(const node of root.querySelectorAll('.hx-side select,.hx-side input')){
-        if(node.tagName==='SELECT')node.selectedIndex=0;else node.value='';
-      }
-      current=id||'';filter();
-    }
-    list.onclick=e=>{const b=e.target.closest('button[data-id]');if(b){origin=null;load(b.dataset.id,true)}};
-    let timer;
-    q('#hx-search').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(root.isConnected)filter()},180)};
-    q('.hx-side').querySelectorAll('select,input[type="date"]').forEach(n=>n.onchange=()=>{
-      if(n.id==='hx-sort'){current='';list.scrollTop=0}
-      filter();
-    });
-    q('#hx-reset').onclick=()=>reset();
-    coach.onclick=()=>{if(current)ask(current)};
-    filter(true);
+    load(current);
   };
 })();

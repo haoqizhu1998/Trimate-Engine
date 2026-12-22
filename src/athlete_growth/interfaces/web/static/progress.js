@@ -35,24 +35,127 @@
     </article>`;
   }
 
-  function session(s, today) {
-    const detail = [
-      types[s.session_type], {easy:'轻松',quality:'质量'}[s.intensity],
-      finite(s.duration_min) ? s.duration_min+' 分钟' : '',
-      finite(s.distance_m) ? s.distance_m+' 米' : ''
-    ].filter(Boolean).join(' · ');
+
+  const detail = s => [
+    types[s.session_type], {easy:'轻松强度',quality:'质量训练'}[s.intensity],
+    finite(s.duration_min) ? s.duration_min+' 分钟' : '',
+    finite(s.distance_m) ? s.distance_m+' 米' : ''
+  ].filter(Boolean).join(' · ');
+  const reviewed = s => Object.hasOwn(status,s.status);
+  const pending = (s,today) => s.date<=today&&!reviewed(s);
+
+  // Read model omits goal and session IDs. Never match or confirm by title/date.
+  // The user chooses a specific plan and session in the next screen.
+  function planFocus({date,goals,sessions}){
+    const today=sessions.filter(s=>s.date===date&&!reviewed(s));
+    const later=sessions.find(s=>s.date>date&&!reviewed(s));
+    const previous=sessions.filter(s=>s.date<date&&!reviewed(s)).at(-1);
+    const next=today[0]||later||previous;
+    if(next){
+      const when=next.date===date?'今天的安排':next.date>date?'下一次训练':'最近待核对';
+      const title=(next.date===date?'今天':md(next.date))+' · '+sports[next.sport]+
+        (finite(next.duration_min)?' '+next.duration_min+' 分钟':'');
+      if(!next.goal_title)return {
+        eyebrow:when,title,description:'这节课对应的目标已变更或缺失，请先选中课表，核对原来的安排。',
+        action:'review_plan',button:'复核课表'
+      };
+      if(next.date>date)return {
+        eyebrow:when,title,description:`围绕「${next.goal_title}」安排。可以查看整周课表，时间有变也可以调整单节课。`,
+        action:'list_training_plans',button:'看完整课表',secondary:['preview_plan_adjustment','调整单节课']
+      };
+      return {
+        eyebrow:today.length>1?`今天还有 ${today.length} 节待核对`:when,title,
+        description:`目标是「${next.goal_title}」。训练后选择对应的课次，核对实际完成情况。`,
+        action:'preview_plan_execution',button:'选择课次核对',secondary:['list_plan_execution','对照设备记录']
+      };
+    }
+    if(!goals.length)return {
+      eyebrow:'制定训练计划',title:'你想完成什么？',
+      description:'先写下目标，比如「完成第一次 10 公里」。确认目标后，选出有空的几天，再安排一周训练。',
+      action:'propose_goal',button:'写下我的目标',step:1
+    };
+    if(goals.every(g=>finite(g.days_left)&&g.days_left<0))return {
+      eyebrow:'下一阶段',title:'目标日期已过',description:'可以调整目标，也可以从一个新的目标开始安排训练。',
+      action:'preview_goal_change',button:'调整目标'
+    };
+    return {
+      eyebrow:sessions.length?'近期课次已核对':'制定训练计划',title:'接下来一周，哪几天能练？',
+      description:'选择目标和开始日期，填入每天能练的时间。先看一周安排，确认后才会放进课表。',
+      action:'preview_plan',button:'安排七天训练',step:2
+    };
+  }
+
+  function scheduleRows(sessions,date,filter){
+    const ahead=sessions.filter(s=>s.date>=date);
+    const earlier=sessions.filter(s=>s.date<date).sort((a,b)=>b.date.localeCompare(a.date));
+    const all=[...ahead,...earlier];
+    if(filter==='upcoming')return ahead;
+    if(filter==='past')return all.filter(reviewed);
+    if(filter==='waiting')return all.filter(s=>pending(s,date));
+    return all;
+  }
+  function session(s,today) {
     const feedback = [
-      finite(s.rpe) ? 'RPE '+s.rpe+'/10' : '',
+      finite(s.rpe) ? '主观用力 '+s.rpe+'/10' : '',
       finite(s.pain_after) ? '训练后疼痛 '+s.pain_after+'/10' : ''
     ].filter(Boolean).join(' · ');
-    const state = status[s.status] || (s.date<=today?'待核对':'已安排');
+    const state = reviewed(s)?status[s.status]:pending(s,today)?'待核对':'已安排';
     return `<article class="pg-session">
       <span class="${s.date===today?'accent':'muted'}">${s.date===today?'今天':esc(md(s.date))}</span>
-      <div><b>${sports[s.sport]}</b> ${detail}
+      <div><b>${sports[s.sport]}</b> ${detail(s)}
       <p class="muted small">${esc(s.goal_title)||'关联目标已变更或缺失，课表待复核'}</p>
       ${feedback?`<p class="small">${feedback}</p>`:''}</div>
-      <span class="small ${s.status==='completed'?'accent':!s.status&&s.date<=today?'warning':'muted'}">${state}</span>
+      <span class="small ${s.status==='completed'?'accent':pending(s,today)?'warning':'muted'}">${state}</span>
     </article>`;
+  }
+
+  function planning(report){
+    const {sessions,date,goals}=report;
+    const focus=planFocus(report);
+    const waiting=sessions.filter(s=>pending(s,date)).length;
+    const link=(id,label,style='link')=>`<button class="${style}" data-pg-tool="${id}">${esc(label)}<svg aria-hidden="true"><use href="#chevron"/></svg></button>`;
+    const steps=['确认目标','安排一周','练后核对'];
+    return `<div class="head row pg-head"><h1>恢复与计划</h1>${link('list_open_planning_drafts','查看待确认的草案')}</div>
+      <section class="pg-focus panel">
+        <div><small>${esc(focus.eyebrow)}</small><h2>${esc(focus.title)}</h2>
+          <p>${esc(focus.description)}</p>
+          <div class="pg-shortcuts">${link(focus.action,focus.button,'primary')}
+            ${focus.secondary?link(...focus.secondary):''}
+          </div>
+        </div>
+        ${focus.step?`<ol class="pg-steps" aria-label="制定训练计划的步骤">${steps.map((title,i)=>
+          `<li ${focus.step===i+1?'aria-current="step"':''}><span>${i+1}</span>${title}</li>`).join('')}</ol>`:''}
+      </section>
+      ${sessions.length||goals.length?`<div class="pg-below">
+        ${sessions.length?`<section class="panel pg-agenda">
+          <div class="row"><h2>近期课表</h2><div class="switch" aria-label="筛选课表">
+            <button data-pg-filter="all">全部</button>
+            <button data-pg-filter="upcoming">今天起</button>
+            <button data-pg-filter="waiting">待核对 ${waiting}</button>
+            <button data-pg-filter="past">已核对</button>
+          </div></div>
+          <p class="note">今天前后各 13 天，每个目标只展示最近批准的课表。完成情况由你核对。</p>
+          <div class="pg-sessions"></div>
+          <div class="pg-shortcuts">
+            ${focus.action!=='preview_plan_execution'?link('preview_plan_execution','核对课次'):''}
+            ${goals.length&&focus.action!=='preview_plan'?link('preview_plan','安排新课表'):''}
+            ${focus.action!=='list_training_plans'?link('list_training_plans','全部课表'):''}
+          </div>
+        </section>`:''}
+        ${goals.length?`<section class="panel pg-targets">
+          <div class="row"><h2>当前目标</h2><small>${goals.length} 项</small></div>
+          ${goals.map(goal).join('')}
+          <div class="pg-shortcuts">
+            ${link('propose_goal','新建目标')}
+            ${focus.action!=='preview_goal_change'?link('preview_goal_change','调整目标'):''}
+            ${!sessions.length?link('list_training_plans','查看全部课表'):''}
+            ${!sessions.length&&focus.action!=='preview_plan'?link('preview_plan','安排新课表'):''}
+          </div>
+        </section>`:focus.action!=='propose_goal'?`<section class="panel pg-targets">
+          <h2>当前目标</h2><p class="note">还没有已确认的目标。</p>
+          ${link('propose_goal','新建目标')}
+        </section>`:''}
+      </div>`:''}`;
   }
 
   function chart(root, rows, key) {
@@ -66,7 +169,7 @@
     const bottom = Math.min(...valid), top = Math.max(...valid);
     const pad = Math.max((top-bottom)*0.1, key==='sleep_min'?10:1);
     const lo = Math.max(0,Math.floor(bottom-pad)), hi = Math.ceil(top+pad);
-    const x = i => i/last*100;
+    const x = i => last?i/last*100:50;
     const y = n => (hi-n)/(hi-lo)*100;
     // Start another path after each gap. Individual points remain visible.
     const path = values.map((n,i)=>!finite(n)?'':
@@ -105,19 +208,20 @@
     show(last);
   }
 
+  if(typeof window==='undefined'){module.exports={planFocus,scheduleRows,planning,session};return}
   window.renderProgress = (report, openTool) => {
     const root = document.getElementById('main');
-    const {days,goals,sessions,date,hrv}=report;
+    const {days,sessions,date,hrv}=report;
     const shortcut = (id,label) => typeof openTool==='function' ?
       `<button class="link" data-pg-tool="${id}">${label} <svg aria-hidden="true"><use href="#chevron"/></svg></button>` : '';
     let span = 28;
-    let key = ['hrv_ms','sleep_min','resting_hr','load_7d'].find(k=>
-      days.slice(-span).some(d=>finite(d[k]))) || 'hrv_ms';
-    root.innerHTML = `<div class="head row pg-head"><h1>恢复与计划</h1>
-      <div class="switch" aria-label="趋势日期范围">${[7,28,90].map(n=>
-        `<button data-pg-span="${n}" aria-pressed="${n===span}">${n} 天</button>`).join('')}</div></div>
+    const available = k=>days.slice(-span).some(d=>finite(d[k]));
+    let key = ['sleep_min','resting_hr','hrv_ms','load_7d'].find(available) || 'sleep_min';
+    root.innerHTML = `<div class="pg-page">${planning(report)}
       <section class="panel pg-recovery">
-        <div class="row"><h2>恢复趋势</h2><span class="pg-date"></span></div>
+        <div class="row pg-recovery-head"><h2>恢复趋势</h2><span class="pg-date"></span>
+          <div class="switch" aria-label="趋势日期范围">${[7,28,90].map(n=>
+        `<button data-pg-span="${n}" aria-pressed="${n===span}">${n} 天</button>`).join('')}</div></div>
         <div class="pg-metrics">${Object.entries(metrics).map(([k,[label,icon,color]])=>
           `<button data-pg-key="${k}" style="--color:${color}">
             <span class="label"><svg aria-hidden="true"><use href="#${icon}"/></svg>${label}</span>
@@ -126,24 +230,7 @@
         <div class="row pg-foot"><div class="pg-caption muted small"></div>
           ${shortcut('preview_check_in','记录今日体感')}</div>
       </section>
-      <div class="pair pg-below">
-        <section class="panel"><div class="row"><h2>近期课表</h2>
-          <div class="switch" aria-label="筛选课表"><button data-pg-filter="all">全部</button>
-          <button data-pg-filter="upcoming">今天起</button><button data-pg-filter="past">已核对</button></div>
-        </div><p class="note">前后各 13 天 · 每个目标只显示最新批准版本，完成状态以本人确认为准。</p>
-        <div class="pg-sessions"></div>
-        <div class="pg-shortcuts">
-          ${goals.length?shortcut('preview_plan','预览新课表'):''}
-          ${sessions.length?shortcut('preview_plan_execution','核对课次'):''}
-        </div></section>
-        <section class="panel"><div class="row"><h2>当前目标</h2><small>${goals.length} 项有效</small></div>
-          ${goals.map(goal).join('')||'<p class="empty">暂无已确认的目标</p>'}
-          <div class="pg-shortcuts">
-            ${shortcut('propose_goal','新建目标')}
-            ${goals.length?shortcut('preview_goal_change','调整目标'):''}
-          </div>
-        </section>
-      </div>`;
+    </div>`;
     function update() {
       const rows = days.slice(-span);
       root.querySelectorAll('[data-pg-span]').forEach(b=>
@@ -166,14 +253,13 @@
     }
     function filter(by) {
       root.querySelectorAll('[data-pg-filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pgFilter===by));
-      root.querySelector('.pg-sessions').innerHTML=sessions.filter(s=>
-        by==='all'||(by==='upcoming'?s.date>=date:!!s.status)).map(s=>session(s,date)).join('')||
+      root.querySelector('.pg-sessions').innerHTML=scheduleRows(sessions,date,by).map(s=>session(s,date)).join('')||
         '<p class="empty">这段时间没有符合条件的课表</p>';
     }
     root.querySelectorAll('[data-pg-key]').forEach(b=>b.onclick=()=>{key=b.dataset.pgKey;update()});
     root.querySelectorAll('[data-pg-span]').forEach(b=>b.onclick=()=>{span=Number(b.dataset.pgSpan);update()});
     root.querySelectorAll('[data-pg-filter]').forEach(b=>b.onclick=()=>filter(b.dataset.pgFilter));
     root.querySelectorAll('[data-pg-tool]').forEach(b=>b.onclick=()=>openTool(b.dataset.pgTool));
-    update();filter('all');
+    update();if(sessions.length)filter('all');
   };
 })();

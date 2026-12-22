@@ -64,7 +64,7 @@ function toast(s) {
   clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>$('toast').hidden=true,2600);
 }
-let currentId='', currentParams={};
+let currentId='', currentParams={}, todayPending=false;
 // Keep dates, workouts, and filters only in this document. Browser history
 // contains an opaque position, never the contents of a record or a form.
 let cursor=-1;
@@ -86,6 +86,7 @@ const openTool=(id,prefill={})=>route('tools',id,prefill);
 const openMap=id=>route('explore',id,{mode:'routes'});
 function route(target, id='', params={},replace=false) {
   if(!data)return;
+  todayPending=false;
   if(cursor<0){
     cursor=0;history.replaceState({trimate:0},'','/');
   }else if(!replace){
@@ -93,6 +94,7 @@ function route(target, id='', params={},replace=false) {
     history.pushState({trimate:++cursor},'','/');
     views.delete(cursor-60);
   }
+  $('accountMenu').open=false;
   back.disabled=!views.has(cursor-1);
   back.title=back.disabled?'返回上一页':'返回'+document.querySelector('nav [data-page="'+views.get(cursor-1).page+'"]').textContent.trim();
   $('joChanged').hidden=true;
@@ -112,19 +114,28 @@ function route(target, id='', params={},replace=false) {
   $('reload').title='重新读取本机记录';
   document.body.dataset.view=target;
   if(page!=='explore')$('mapHolder').replaceChildren();
-  document.querySelectorAll('[data-page]').forEach(b=>pressed(b,b.dataset.page===page));
+  const parent={trends:'analysis',progress:'calendar'}[page]||page;
+  document.querySelectorAll('[data-page]').forEach(b=>pressed(b,b.dataset.page===page||
+    (parent!==page&&parent===b.dataset.page)));
+  const group=parent==='analysis'&&!id?[['analysis','训练记录'],['trends','年轮与趋势']]:
+    parent==='calendar'?[['calendar','训练日历'],['progress','恢复与计划']]:
+    ['devices','profile'].includes(page)?[['profile','档案与偏好'],['devices','设备与同步']]:[];
+  const sub=$('tmSub');
+  sub.hidden=!group.length;
+  sub.innerHTML=group.map(([key,label])=>`<button data-section="${key}" aria-pressed="${key===page}">${label}</button>`).join('');
+  sub.onclick=e=>{const key=e.target.closest('button')?.dataset.section;if(key&&key!==page)route(key)};
   $('main').hidden=target==='explore';
   $('explore').hidden=target!=='explore';
   const studio={api,route,openTool,openMap,ask,trendChart,coachButton,toast,modal,
     state:persisted};
-  if(['today','health','profile','devices'].includes(target)){
+  if(['today','health','profile','devices','trends'].includes(target)){
     TrimateStudio.render(target,data,studio,id);
   }
   if(target==='analysis'){
     $('main').innerHTML='<div class="panel empty">正在读取训练历史…</div>';
     TrimateStudio.devicesByActivity(api).catch(()=>new Map()).then(deviceLabels=>{
       if(current===detailVersion)renderHistory(data,{
-        id,api,ask,openTool,openMap,deviceLabels,selectedHardware:params.hardware||'',
+        id,api,ask,openTool,openMap,route,deviceLabels,selectedHardware:params.hardware||'',
         review:params.review,initialMatches,restore:params.restore,
         remember:state=>{if(current===detailVersion)persisted.restore=state}
       });
@@ -146,6 +157,7 @@ function route(target, id='', params={},replace=false) {
   if(target==='explore')TrimateMap.open({
     api, requestedId:id, canOpen:id=>data.activities.some(r=>r.id===id),
     open:id=>route('analysis',id),
+    devices:()=>route('devices'),
     changed:async n=>{
       await observeChanges();
       if(current===detailVersion&&n)toast('已同步 '+n+' 条新轨迹，地图已更新');
@@ -171,6 +183,17 @@ async function refreshData() {
   }catch(e){toast('本机数据已变化，请重新读取。')}
 }
 let polling=false;
+function repaintToday(){
+  if(!todayPending||page!=='today'||!data||document.hidden||$('dialog').open||$('reload').disabled||
+     document.querySelector('#main :focus-visible, #joChanged :focus-visible'))return;
+  const top=window.scrollY;
+  route('today','',currentParams,true);
+  window.scrollTo(0,top);
+}
+// Let the next control take focus before deciding whether to replace the page.
+document.addEventListener('focusout',()=>{
+  if(todayPending)requestAnimationFrame(repaintToday);
+});
 async function observeChanges(){
   if(!data||polling||document.hidden||$('dialog').open||$('reload').disabled)return;
   polling=true;
@@ -178,7 +201,8 @@ async function observeChanges(){
   try{
     const check=await api('revision');
     if(data&&$('sync').textContent.startsWith('连接中断'))paintSync(false);
-    if(data!==original||check.revision===data.revision||$('dialog').open)return;
+    if(data!==original||$('dialog').open)return;
+    if(check.revision===data.revision)return repaintToday();
     const snapshot=await api('dashboard');
     if(data!==original||$('reload').disabled||$('dialog').open||snapshot.revision===data.revision)return;
     const prior=data.activities[0]?.id;
@@ -187,14 +211,13 @@ async function observeChanges(){
     // GPS and activity summaries refresh independently. Keep the current map view.
     if(page==='explore'){TrimateMap.refreshDetail();return}
     // Never silently reset a form or a user's historical drill-down.
-    if(page==='today'&&!document.querySelector('.orb:focus,#season:focus')){
-      const top=window.scrollY;
-      route('today','',currentParams,true);
-      window.scrollTo(0,top);
-    }else{
-      $('reload').classList.add('new-info');
-      $('reload').title='记录已变化，点击刷新当前页';
+    if(page==='today'){
+      todayPending=true;
+      repaintToday();
+      if(!todayPending)return;
     }
+    $('reload').classList.add('new-info');
+    $('reload').title='记录已变化，点击刷新当前页';
     const latest=data.activities[0];
     if(latest&&(prior!==latest.id||alerted)){
       $('joChanged').querySelector('span').textContent='最近训练已更新 · '+latest.date+' '+latest.sport_label+' '+km(latest);
@@ -204,6 +227,8 @@ async function observeChanges(){
     }else if(!latest)$('joChanged').hidden=true;
   }catch{
     $('sync').textContent='连接中断 · 请刷新';
+    $('reload').classList.add('new-info');
+    $('reload').title='连接中断，点击重新读取';
     $('sync').className='bad';
   }finally{polling=false}
 }
@@ -221,25 +246,31 @@ function paintSync(clearAlert=true){
     $('sync').className=s.status==='completed'?'ok':s.status==='failed'?'bad':'';
     $('sync').title=(s.source||'本机')+' · '+data.timezone;
 }
+function leaveDashboard(){
+  ++detailVersion;
+  TrimateMap.close();data=null;todayPending=false;
+  views.clear();cursor=-1;currentParams={};currentId='';page='today';
+  back.disabled=true;back.title='返回上一页';
+  $('tmSub').hidden=true;
+  $('joChanged').hidden=true;
+  $('mapHolder').replaceChildren();
+  $('main').hidden=false;$('explore').hidden=true;
+}
 async function refresh() {
   $('reload').disabled=true;
   try{
     TrimateStudio.clear();
     statusInfo=await api('status');
     if(statusInfo.setup){
-      data=null;Journey.welcome();return;
+      leaveDashboard();Journey.welcome();return;
     }
     data=await api('dashboard');
     paintSync();
     route(page,currentId,currentParams,true);
   }catch(e){
-    TrimateMap.close();data=null;
+    leaveDashboard();
     document.body.dataset.view='error';
-    views.clear();cursor=-1;currentParams={};currentId='';page='today';
-    $('joChanged').hidden=true;
-    $('mapHolder').replaceChildren();
     $('sync').textContent='未连接';
-    $('main').hidden=false;$('explore').hidden=true;
     $('main').innerHTML=`<div class="panel empty"><h2>未能读取本机档案</h2><p>${html(e.message)}</p><button class="outline" id="retry">重新读取</button></div>`;
     $('retry').onclick=refresh;
   }finally{$('reload').disabled=false}
@@ -384,7 +415,17 @@ function answer(result,id,question){
   $('done').onclick=()=>$('dialog').close();
   $('another').onclick=()=>ask(id,'');
 }
-$('settings').onclick=()=>configure();
+$('tmHome').onclick=()=>route('today');
+$('settings').onclick=()=>{$('accountMenu').open=false;configure()};
+document.addEventListener('click',e=>{
+  const menu=$('accountMenu');
+  if(menu.open&&!menu.contains(e.target))menu.open=false;
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&$('accountMenu').open){
+    $('accountMenu').open=false;$('accountMenu').querySelector('summary').focus();
+  }
+});
 $('exit').onclick=()=>$('dialog').close();
 $('dialog').onclose=()=>{if(!$('dialog').open){++modalVersion;$('dialogBody').replaceChildren()}};
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>route(b.dataset.page));

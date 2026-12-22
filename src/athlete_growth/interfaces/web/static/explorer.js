@@ -338,12 +338,14 @@ window.TrimateMap = (() => {
     const r=rows[step-1],a=scores[step-1];
     el('reveal').textContent=display(a.all);
     el('addedArea').textContent=addedLabel(a.added);
+    el('compactGain').textContent=(a.prior?'本次新增':'首次点亮')+'约 '+addedLabel(a.added).replace(/^\+/,'');
     el('gainTitle').textContent=a.prior?'本次新增 · 估算':'本区首条轨迹';
     el('gainNote').textContent=!a.prior?
       '本区暂无更早的 GPS 记录。以本次点亮的 '+a.added.toLocaleString('zh-CN')+' 格为起点。':
       '对照本区此前 '+a.prior+' 条轨迹，'+(a.added?
         '新点亮 '+a.added.toLocaleString('zh-CN')+' 格。':'本次经过的格子都曾点亮。');
     el('focusGain').disabled=!a.added;
+    el('focusGain').hidden=!a.added;
     el('showGain').disabled=!a.added;
     el('runDay').textContent=r.date+' · '+name(r.city)+' · '+km([r],2);
     el('runIndex').textContent=step+' / '+rows.length;
@@ -382,11 +384,13 @@ window.TrimateMap = (() => {
     const cities=new Map();
     for(const r of eligible)cities.set(r.city,(cities.get(r.city)||0)+1);
     const codes=[...cities].sort((a,b)=>b[1]-a[1]);
+    el('atlasPicker').hidden=!eligible.length||Boolean(pendingId);
     if(!eligible.length||pendingId){
       rows=[];scores=[];step=0;
       el('region').replaceChildren(new Option('无可用轨迹',''));
       el('mapData').hidden=true;el('noGps').hidden=false;
       el('gpsAll').hidden=!runs.length;
+      el('gpsDevices').hidden=Boolean(runs.length)&&!pendingId;
       el('gpsBack').hidden=!pendingId||!bridge.canOpen(pendingId);
       el('gpsTitle').textContent=pendingId?'这次跑步暂时没有可用的 GPS':'本时段暂无可绘制的跑步轨迹';
       el('gpsHint').textContent=pendingId?'定位可能尚未同步或未采集。本次新增面积暂时无法估算，轨迹补齐后会自动显示。':
@@ -444,35 +448,45 @@ window.TrimateMap = (() => {
     const holder=el('mapHolder');
     holder.innerHTML=`
     <div class="atlas">
-      <div class="atlas-select"><select id="region" aria-label="选择地区"></select><select id="period" aria-label="时间范围"></select>
+      <div id="atlasPicker" class="atlas-select"><select id="region" aria-label="选择地区"></select><select id="period" aria-label="时间范围"></select>
       <button id="findLast" class="outline">定位最近一次</button>
       <button id="infoMap" class="link">计算说明</button></div>
       <div id="noGps" class="panel empty" hidden><h2 id="gpsTitle"></h2><p id="gpsHint"></p>
         <button class="outline" id="gpsBack">返回训练详情</button><button class="outline" id="gpsAll">查看全部记录</button>
-        <button class="outline" id="gpsInfo">了解同步方式</button></div>
+        <button class="primary" id="gpsDevices">查看设备与同步</button>
+        <button class="link" id="gpsInfo">地图怎样更新？</button></div>
       <div id="mapData">
         <div class="atlas-canvas">
           <canvas id="map" tabindex="0" aria-label="跑步地图，拖动平移，滚轮缩放，方向键逐次查看"></canvas>
-          <div class="atlas-caption"><strong id="topArea"></strong><span id="routeCount"></span><small id="legendMap"></small></div>
+          <div class="atlas-caption"><strong id="topArea"></strong><span id="routeCount"></span><small id="legendMap"></small><small id="compactGain"></small></div>
           <div class="atlas-zoom"><button id="plusMap" aria-label="放大">＋</button><button id="minusMap" aria-label="缩小">−</button><button id="wholeMap">全域</button><button id="coreMap">常跑区</button></div>
           <div class="atlas-scale"><span id="mapScale"></span><small id="terrainNote"></small></div>
         </div>
         <div class="atlas-stats">
-          <div><small>所选时段累计 · 截至本次 · 估算</small><p class="atlas-total"><b id="reveal"></b> km²</p>
-            <div id="radius" class="switch" aria-label="点亮半径">${[150,350,700].map(n=>'<button data-radius="'+n+'" aria-pressed="'+(n===radius)+'">'+n+' m</button>').join('')}</div>
-          </div>
           <div class="atlas-last">
             <select id="mapSingle" aria-label="按时间选择单次跑步"></select>
             <div class="atlas-gain">
-              <div class="row"><small id="gainTitle"></small><b id="addedArea"></b></div>
+              <small id="gainTitle"></small><b id="addedArea"></b>
               <p id="gainNote"></p>
-              <div class="row"><label><input type="checkbox" id="showGain"> 金色新格</label>
-                <button class="link" id="focusGain">定位新格 ›</button></div>
+              <button class="link" id="focusGain">看看新区域 ›</button>
             </div>
-            <div class="row"><label><input type="checkbox" id="justOne"> 只看这次</label><button class="link" id="mapDetail">训练详情 ›</button></div>
-            <button class="outline" id="maxGain"></button></div>
-          <div><h3>探索成就</h3><div id="badges"></div><small id="milestone"></small></div>
-          <div><label><input type="checkbox" id="latestLine" checked> 高亮当前路线</label><p id="explained" class="small muted"></p></div>
+            <div class="row"><label><input type="checkbox" id="justOne"> 只看这次</label>
+              <button class="link" id="mapDetail">训练复盘 ›</button></div>
+          </div>
+          <div class="atlas-sum"><small>这一时段累计点亮 · 截至本次估算</small>
+            <p class="atlas-total"><b id="reveal"></b> km²</p>
+            <small id="milestone"></small>
+          </div>
+          <details><summary>探索成就</summary>
+            <div id="badges"></div><button class="outline" id="maxGain"></button>
+          </details>
+          <details class="atlas-options"><summary>地图显示设置</summary>
+            <small>点亮半径</small>
+            <div id="radius" class="switch" aria-label="点亮半径">${[150,350,700].map(n=>'<button data-radius="'+n+'" aria-pressed="'+(n===radius)+'">'+n+' m</button>').join('')}</div>
+            <label><input type="checkbox" id="showGain"> 用金色标出新区域</label>
+            <label><input type="checkbox" id="latestLine" checked> 高亮当前路线</label>
+            <p id="explained" class="small muted"></p>
+          </details>
         </div>
         <div class="atlas-time"><div class="row"><strong id="runDay"></strong><small id="story"></small><small id="runIndex"></small></div>
           <div class="atlas-line"><button class="primary" id="playMap">▶ 回放</button>
@@ -493,6 +507,7 @@ window.TrimateMap = (() => {
     el('findLast').onclick=()=>{reset();pendingId='';period='all';p.value=period;choose(true)};
     el('gpsBack').onclick=()=>bridge.open(pendingId);
     el('gpsAll').onclick=()=>{p.value='all';p.onchange()};
+    el('gpsDevices').onclick=()=>bridge.devices();
     el('gpsInfo').onclick=()=>bridge.help();
     el('infoMap').onclick=()=>bridge.help();
     el('coreMap').onclick=()=>{reset();story();fit('core')};

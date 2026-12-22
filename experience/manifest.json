@@ -2,7 +2,7 @@
   "schema_version": 1,
   "agent": {
     "id": "athlete-training-partner",
-    "version": "1.20.1",
+    "version": "1.21.0",
     "source": "agent.md",
     "minimum_capability_version": "1.27"
   },

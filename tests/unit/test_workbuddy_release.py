@@ -14,7 +14,7 @@ from athlete_growth.experience.workbuddy import (
 )
 
 
-def _web_wheel(wheel: Path, *, omit: str = "", empty: str = "") -> None:
+def _web_wheel(wheel: Path, *, omit: str = "", empty: str = "", stale: str = "") -> None:
     source = Path(__file__).parents[2] / "src"
     web = source / "athlete_growth/interfaces/web"
     members = {
@@ -27,7 +27,10 @@ def _web_wheel(wheel: Path, *, omit: str = "", empty: str = "") -> None:
     with zipfile.ZipFile(wheel, "w") as archive:
         archive.writestr("athlete_growth/experience/assets/agent.md", "agent")
         for name in sorted(members - {omit}):
-            archive.writestr(name, "" if name == empty else "fixture")
+            data = (source / name).read_bytes()
+            if name == stale:
+                data += b"\nold release"
+            archive.writestr(name, b"" if name == empty else data)
 
 
 class WorkBuddyReleaseTests(unittest.TestCase):
@@ -121,6 +124,15 @@ class WorkBuddyReleaseTests(unittest.TestCase):
                             _validate_product_wheel(wheel)
                         self.assertIn(name, str(caught.exception))
 
+    def test_same_version_wheel_with_stale_ui_cannot_be_released(self) -> None:
+        from scripts.build_consumer_release import _product_version, _validate_product_wheel
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wheel = Path(tmp) / f"athlete_growth-{_product_version()}-py3-none-any.whl"
+            _web_wheel(wheel, stale="athlete_growth/interfaces/web/static/app.js")
+            with self.assertRaisesRegex(ValueError, "stale Web component: .*app.js"):
+                _validate_product_wheel(wheel)
+
     def test_single_bundle_contains_host_neutral_agent_and_both_installers(self) -> None:
         from scripts.build_consumer_release import _product_version, _release_version, build_release
 
@@ -179,6 +191,12 @@ class WorkBuddyReleaseTests(unittest.TestCase):
                 )
                 self.assertIn("install/macOS/bootstrap-local.py", names)
                 self.assertIn("install/Windows/bootstrap-local.py", names)
+                probe = Path(__file__).parents[2] / "packaging/common/check-web-install.py"
+                for platform in ("macOS", "Windows"):
+                    self.assertEqual(
+                        archive.read(f"install/{platform}/check-web-install.py"),
+                        probe.read_bytes(),
+                    )
                 self.assertIn("install/macOS/Trimate常驻指令.md", names)
                 self.assertIn("install/Windows/Trimate常驻指令.md", names)
                 self.assertIn(f"install/macOS/{wheel.name}", names)

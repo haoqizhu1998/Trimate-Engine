@@ -1,31 +1,85 @@
 /* Local setup and daily navigation. */
 body:is([data-view=welcome],[data-view=loading],[data-view=error])>header{display:none}
 body:is([data-view=welcome],[data-view=loading],[data-view=error]) #desk{margin:0}
-body[data-view=welcome] main{display:grid;place-items:center;min-height:98dvh}
-.jo-logo{font:italic 720 28px Arial;letter-spacing:-1.6px;color:var(--mint);margin-bottom:30px}
-.jo-welcome,.jo-empty{display:grid;align-items:center;grid-template-columns:minmax(0,1.2fr) minmax(200px,1fr);gap:25px;background:radial-gradient(ellipse at 80% 50%,#11474565,transparent 53%),linear-gradient(115deg,#162a30,#0d1922);border-color:#2c4847;overflow:hidden}
-.jo-welcome{max-width:920px;padding:clamp(24px,4vw,56px);border-radius:26px}
-.jo-welcome aside{text-align:center;font-size:12px;color:var(--muted)}
-.jo-art{width:100%;height:auto;max-width:360px;display:block;justify-self:center;margin:0 auto;filter:drop-shadow(0 0 6px #6affd22a)}
-.jo-welcome h1,.jo-empty h2{font-size:clamp(23px,2.25vw,34px);letter-spacing:-.02em;line-height:1.4}
-.jo-welcome section>p,.jo-empty p{color:#b9cdd2;line-height:1.88;margin:14px 0 25px;max-width:36em}
-#joSetup{display:grid;gap:15px}#joSetup input{width:100%}#joSetup .primary{margin-top:6px;height:45px}
-#joConfirm{overflow-wrap:anywhere}#joConfirm .buttons{gap:10px;flex-wrap:wrap}
-.jo-welcome #joError{color:var(--red);margin:15px 0 0}
-.jo-empty{padding:clamp(22px,3.4vw,58px);grid-template-columns:minmax(0,1.4fr) minmax(240px,1fr)}
-.jo-empty small{display:block;color:var(--mint);margin-bottom:14px}.jo-empty p{font-size:15px}
-.jo-first{margin:16px 0 28px}
-.jo-first button{flex-direction:column;align-items:flex-start;white-space:normal;text-align:left}
-.jo-first button:hover:not(:disabled){background:#162931;border-color:#3c5956}
-.jo-first b{font-size:16px}.jo-first svg{width:24px;height:24px;color:var(--mint);margin-bottom:12px}
-.jo-first button:nth-child(2) svg{color:var(--blue)}.jo-first button:nth-child(3) svg{color:#bdaaff}
-#joSource{width:100%}#joCmd{overflow-wrap:anywhere;white-space:pre-wrap;user-select:all}
-body>header .bar{gap:18px;padding-top:24px}
-.jo-commands{display:flex;gap:7px;align-items:center}
-.jo-commands .outline{min-height:35px;padding:6px 9px;background:#17242e77;color:#b8ced5;font-size:13px;border-color:#273d48}
-.jo-commands button:hover:not(:disabled){background:#20353e}#joBack:disabled{opacity:.4}
-.jo-commands #joSearch{flex:1;justify-content:start}
-#joKeys{font:11px/18px -apple-system,BlinkMacSystemFont,sans-serif;color:#98b0ba;background:#243642;padding:0 5px;margin-left:auto;border-radius:4px}
+body[data-view=welcome] main.shell{display:grid;place-items:center;min-height:100dvh;width:min(1080px,92%);padding-block:28px}
+.jo-welcome,.jo-empty{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);position:relative;width:100%;background:#0e2029;border:1px solid #223e46;border-radius:27px;overflow:hidden;isolation:isolate}
+.jo-welcome{min-height:540px;box-shadow:0 32px 90px #02070f55}
+.jo-welcome section,.jo-start{align-self:center;padding:clamp(32px,4.6vw,72px);padding-right:0;min-width:0;z-index:1}
+.jo-logo{display:flex;align-items:center;gap:10px;font:italic 720 27px/1 Arial,sans-serif;letter-spacing:-1.5px;margin-bottom:46px}
+.jo-logo svg{width:35px;height:31px;stroke-width:4px;color:var(--mint)}
+.jo-welcome h1,.jo-empty h1{font-size:clamp(25px,3.1vw,37px);letter-spacing:-.035em;line-height:1.4;font-weight:620}
+.jo-welcome :is(form,#joConfirm)>p,.jo-start p{font-size:15px;line-height:1.8;color:#bed1d6;margin:12px 0 24px;max-width:25em;text-wrap:pretty}
+#joSetup,#joConfirm{max-width:395px}
+#joSetup input{width:100%;padding:12px 15px;font-size:16px;border-radius:11px;background:#081920;border:1px solid #35525b;color:var(--fg)}
+#joSetup input::placeholder{color:#8aa6ad}
+#joSetup button,#joConfirm button,.jo-start .st-actions button{min-height:47px;border-radius:11px;font-size:15px}
+#joSetup button{width:100%}
+#joClock{padding:0 1px;margin:12px 0 23px;background:none;border:0}
+#joClock summary,.jo-between{display:flex;align-items:center;justify-content:space-between;color:var(--muted);gap:10px}
+#joClock summary::-webkit-details-marker{display:none}
+#joClock summary span+span{white-space:nowrap;color:#bdd7d8}
+#joClock label{margin-top:12px}
+#joClock summary:hover span+span{color:var(--mint)}
+#joConfirm{overflow-wrap:anywhere}
+#joConfirm dl{margin:20px 0 25px}#joConfirm dl div{display:flex;border-bottom:1px solid #29404a;padding:8px 0;gap:20px}
+#joConfirm dt{color:var(--muted);flex:none}#joConfirm dd{margin:0 0 0 auto;text-align:right}
+#joConfirm .buttons{gap:10px;flex-wrap:wrap}#joConfirm .primary{flex:1}
+.jo-welcome #joError:not(:empty){color:var(--red);margin-top:15px}
+.jo-privacy{display:flex;gap:6px;align-items:center;margin-top:28px}
+.jo-privacy svg{width:15px;height:15px}
+.jo-scene{position:relative;pointer-events:none;overflow:hidden;min-width:0}
+.jo-scene>svg{position:absolute;inset:0;width:100%;height:100%;display:block;stroke:none}
+.jo-scene:after{content:"";position:absolute;inset:0;background:linear-gradient(to right,#0e2029,transparent 31%),linear-gradient(0deg,#0e202979,transparent 24%)}
+.jo-empty{min-height:clamp(354px,48dvh,485px);grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.jo-start{padding-block:44px}.jo-date{color:var(--mint);display:block;margin-bottom:12px;letter-spacing:.06em;font-size:13px}
+.jo-start p{max-width:22em}.jo-start .st-actions{gap:12px}.jo-start .outline{padding-inline:19px;background:#112830;border-color:#38545c}
+.jo-pair,.jo-first{display:flex;align-items:center;gap:18px;margin-top:12px;flex-wrap:wrap}
+.jo-pair .link{color:#afc6cd;padding-inline:0}
+.jo-first{gap:8px;margin-block:14px 24px}
+.jo-first button{gap:9px;color:#bfced4;padding:9px 12px}
+.jo-first svg{color:var(--muted);width:16px;height:16px}
+.jo-brands{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:14px}
+.jo-brands button{justify-content:space-between;font-size:14px;padding:15px;min-width:0;white-space:normal;text-align:left}
+.jo-brands svg{color:var(--muted);width:15px}
+.jo-brands button:hover:not(:disabled){color:var(--mint);border-color:#3c7868;background:#163534}
+.jo-guide{display:grid;gap:13px;min-width:0}
+.jo-guide details{padding:13px;background:#0c1c25;min-width:0}
+.jo-guide summary{color:var(--mint)}
+.jo-guide:has(#joReady[hidden]) #joHelp:not([open]){background:#183b36;border-color:#32594e}
+.jo-guide:has(#joReady[hidden]) #joHelp:not([open]) summary{font-weight:600;font-size:14px}
+.jo-guide details p{margin-top:12px;color:#b2c9d0}
+.jo-guide pre{overflow-wrap:anywhere;white-space:pre-wrap;user-select:all;word-break:break-all;font-size:12px;padding:10px 11px;background:#07141a;border-radius:7px;margin:3px 0}
+.jo-command{margin-top:10px}
+.jo-command b{color:#d6e8eb;font-weight:500}
+.jo-guide .jo-between .primary{margin-left:auto}
+#joChoose{justify-self:start;padding:0}
+#joReady{padding:13px;background:#193b35;border-radius:12px;font-size:13px}
+#joReady button{margin-top:9px}
+@media(min-width:731px) and (max-width:940px){
+  .jo-welcome,.jo-empty{grid-template-columns:55% 45%}
+  .jo-start .st-actions button{font-size:14px;padding-inline:12px}
+}
+@media(max-width:730px){
+  body[data-view=welcome] main.shell{padding-block:16px}
+  .jo-welcome,.jo-empty{min-height:0;grid-template-columns:minmax(0,1fr);border-radius:19px}
+  .jo-scene{grid-row:1;height:clamp(136px,27dvh,210px)}
+  .jo-empty .jo-scene{height:clamp(108px,22dvh,180px)}
+  .jo-scene:after{background:linear-gradient(0deg,#0e2029,transparent 52%),linear-gradient(100deg,#0e2029b8,transparent 62%)}
+  .jo-scene>svg{height:auto;min-height:100%;top:50%;transform:translateY(-42%)}
+  .jo-logo{position:absolute;top:24px;left:22px;gap:8px;font-size:22px}
+  .jo-logo svg{width:29px}
+  .jo-welcome section,.jo-start{padding:2px clamp(19px,5vw,34px) 27px}
+  #joSetup,#joConfirm{max-width:none}
+  .jo-start .st-actions button{flex:auto;font-size:14px;padding-inline:12px}
+  .jo-welcome :is(form,#joConfirm)>p,.jo-start p{font-size:14px;margin:10px 0 18px}
+  .jo-first{gap:4px 12px}.jo-first button{font-size:13px;padding:7px 4px;gap:5px}.jo-first svg{width:14px}
+  .jo-brands button{font-size:13px;padding:11px 9px;gap:4px}
+  .jo-privacy{margin-top:20px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .jo-track-line{stroke-dasharray:1;animation:joTrace 1.3s ease-out both}
+  @keyframes joTrace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+}
 #joQuery{width:100%;height:46px;font-size:15px}
 #joResults{overflow-y:auto;max-height:50dvh;margin:8px -8px 12px;padding:0 8px;scrollbar-width:thin}
 #joResults>small{display:block;color:#88aab6;padding:12px 8px 6px}
@@ -44,8 +98,6 @@ body>header .bar{gap:18px;padding-top:24px}
 .st-sports{gap:5px}.st-sport{padding:5px 6px;width:100%;border:1px solid transparent;margin-left:-6px}
 .st-sport[aria-pressed=true]{border-color:color-mix(in srgb,var(--tint) 28%,transparent);background:color-mix(in srgb,var(--tint) 9%,transparent)}
 .st-sports:has([aria-pressed=true]) button[aria-pressed=false]{opacity:.68}
-.jo-week{margin-top:4px;padding-top:10px;border-top:1px solid #ffffff14}
-.jo-week .row small{font-size:11px}
 #joRecap{font-size:12px;padding:1px 0}
 .jo-recap>.row{gap:6px;flex-wrap:wrap}.jo-recap>.row button{font-size:12px;padding:7px}
 .jo-period{margin-top:20px;padding:14px 0 4px;border-top:1px solid var(--border)}.jo-period .row{flex-wrap:wrap;gap:6px}
@@ -53,36 +105,16 @@ body>header .bar{gap:18px;padding-top:24px}
 .jo-track div{display:flex;gap:2px;height:100%}.jo-sports{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:12px}
 #joLongest{margin:18px 0 0;display:grid;justify-content:stretch;text-align:left;white-space:normal;width:100%;background:#153933}
 #joLongest b{color:var(--mint)}#joLongest svg{width:15px}
-.jo-bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-top:5px}
-.jo-bars button{flex-direction:column;justify-content:flex-end;padding:3px 1px;gap:4px}
-.jo-bars button:last-child small{color:var(--mint)}
-.jo-bars span{display:flex;flex-direction:column;width:60%;max-width:30px;border-radius:3px;background:#344650;overflow:hidden}
-.jo-bars i{min-height:2px}.jo-bars small{font-size:11px}
 .st-hero-main{display:flex;flex-direction:column}#seasonCard{flex:1}
-@media(min-width:1101px) and (max-height:800px){
- body>header .bar{gap:14px;padding-top:19px}
- body>header nav button{height:38px}
-}
-@media(max-width:1100px){
- body>header .bar{grid-template-columns:1fr auto auto;gap:10px;padding-top:14px}body>header nav{grid-column:1/-1}
- .jo-commands #joSearch{gap:6px}#joKeys{display:none}.barTools{margin:0}
-}
 @media(max-width:880px){
- .jo-week{grid-column:1/-1}.jo-focus{gap:10px}.jo-focus span{font-size:12px}
+ .jo-focus{gap:10px}.jo-focus span{font-size:12px}
 }
 @media(max-width:650px){
- .jo-welcome,.jo-empty{grid-template-columns:minmax(0,1fr);padding:25px}
- .jo-welcome aside,.jo-empty .jo-art{display:none}.jo-empty p{font-size:14px}
- .jo-first{grid-template-columns:1fr;gap:9px}.jo-first button{display:grid;grid-template-columns:30px 1fr;gap:3px 14px;align-items:center;justify-items:start}
- .jo-first svg{grid-row:span 2;margin:0}.jo-first b{font-size:14px}
  .jo-focus{padding:11px 13px;gap:6px;margin-bottom:11px}.jo-focus>svg{display:none}
  .jo-focus .link{padding:5px 0}.jo-focus b{font-size:13px}
  #joChanged{font-size:12px;gap:6px}
- body>header .bar{gap:8px}.barTools #sync{display:none}.jo-commands button.outline{padding:6px 8px}
- .barTools #settings{font-size:0;gap:0;padding:7px}body>header .brand{margin-left:0}
 }
-@media(max-width:370px){.jo-commands #joSearch{font-size:0;gap:0}}
 @media(prefers-reduced-motion:no-preference){
- .jo-welcome .jo-art,.jo-empty .jo-art,.orb svg{animation:joBloom .48s ease-out}
+ .orb svg{animation:joBloom .48s ease-out}
  @keyframes joBloom{from{opacity:.48;transform:scale(.96) rotate(-4deg)}to{opacity:1;transform:none}}
 }

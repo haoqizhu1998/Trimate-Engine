@@ -83,10 +83,13 @@ test('timeline distinguishes no earlier evidence, known cells and an extension w
   assert.match(widgets.gainTitle.textContent,/首条/);
   assert.equal(jumpTo(1),null);
   assert.equal(widgets.focusGain.disabled,true);
+  assert.equal(widgets.focusGain.hidden,true);
+  assert.match(widgets.compactGain.textContent,/本次新增约 0 km²/);
   assert.equal(widgets.addedArea.textContent,'0 km²');
   const [left,top,right,bottom]=jumpTo(2);
   assert.ok(left<0 && right<0 && top<0 && bottom>0);
   assert.equal(widgets.focusGain.disabled,false);
+  assert.equal(widgets.focusGain.hidden,false);
   assert.match(widgets.gainNote.textContent,/此前 2 条/);
   assert.equal(widgets.mapSingle.value,'3');
   assert.equal(widgets.timeline.value,'3');
