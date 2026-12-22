@@ -130,8 +130,8 @@
       obj.required = ['sport'];
     }
     if (kind === 'body_status') {
-      obj.properties = {fatigue:score,pain:score,soreness:score,stress:score,sleep_hours:{...num,maximum:24},
-        illness:{type:'boolean'},pain_area:{type:'string',maxLength:80},note};
+      obj.properties = {note,fatigue:score,pain:score,soreness:score,stress:score,sleep_hours:{...num,maximum:24},
+        illness:{type:'boolean'},pain_area:{type:'string',maxLength:80}};
       obj.required = [];
     }
     return obj;
@@ -157,12 +157,48 @@
     if (['preview_check_in','confirm_check_in'].includes(formName)) {
       spec.required = [...new Set([...(spec.required || []),'work_stress','travel','alcohol'])]
         .filter(k => Object.hasOwn(spec.properties, k));
-      const note = el('p','tf-wide muted small',
-        '签到会记录工作压力、出行和饮酒情况，请逐项填写。只想记下部分感受时，可在训练笔记中选择身体状态。');
-      root.append(note);
     }
+    const fixedKind=formName==='preview_training_memory'&&prefill.kind&&
+      spec.properties.kind?.enum?.includes(prefill.kind);
     const choices = data.choices || {};
+    const scales={
+      fatigue:['精力充沛','非常累'],soreness:['不酸','很酸'],pain:['不疼','非常疼'],
+      mood:['低落','愉快'],motivation:['不想练','很想练'],work_stress:['没压力','压力很大']
+    };
+    const questions=new Map();
+    function radioGroup(host,key,caption,value,ends) {
+      const group=el('fieldset','tf-answers'+(ends?'':' tf-yesno'));
+      const legend=el('legend','tf-label',caption),row=el('div','tf-answers-row');
+      const selected=el('span','tf-score');
+      selected.setAttribute('aria-hidden','true');
+      if(ends)legend.append(selected);
+      group.append(legend,row);
+      const choices=ends?Array.from({length:11},(_,k)=>k):[false,true];
+      const inputs=new Map();
+      for(const v of choices){
+        const label=el('label'),input=el('input'),text=ends?String(v):v?'有':'没有';
+        input.name=key;input.type='radio';input.value=String(v);input.required=true;
+        inputs.set(v,input);
+        const endpoint=ends&&(v===0||v===10)?ends[v===10?1:0]:'';
+        input.setAttribute('aria-label',text+(endpoint?' · '+endpoint:''));
+        input.onchange=()=>{if(input.checked&&ends)selected.textContent=v+' 分'};
+        if(value===v){input.checked=true;input.onchange()}
+        label.append(input,el('span','',text));row.append(label);
+      }
+      if(ends){
+        const limits=el('div','tf-limits');
+        limits.append(el('small','',ends[0]),el('small','',ends[1]));group.append(limits);
+      }
+      host.append(group);
+      const read=()=>choices.find(v=>inputs.get(v).checked);
+      questions.set(key,{group,read,caption});
+      return read;
+    }
     function scalar(host, key, rule, required, value, caption) {
+      if(formName==='preview_check_in'&&required&&(scales[key]||rule.type==='boolean')){
+        const titles={illness:'生病或身体不适',travel:'出行',alcohol:'饮酒'};
+        return radioGroup(host,key,titles[key]||caption,value,scales[key]);
+      }
       const type = Array.isArray(rule.type) ? rule.type[0] : rule.type;
       const nullable = Array.isArray(rule.type) && rule.type.includes('null');
       const isWeekday = key === 'preferred_quality_weekday' || key === 'preferred_long_weekday';
@@ -170,7 +206,7 @@
       if (isWeekday) options = weekdays.map((s,i) => [i,s]);
       if (type === 'boolean') options = [[true,'是'],[false,'否']];
       if (key === 'sport' && formName === 'preview_race_strategy') options = [['running','跑步']];
-      if (nullable && !options.some(o => o[0] === null)) options.push([null,names.null]);
+      if (nullable && options && !options.some(o => o[0] === null)) options.push([null,names.null]);
       if (['activity_id','record_id','source_activity_id'].includes(key)) {
         options = (data.activities || []).map(a => [a.id,[a.date,a.time,names[a.sport] || '其他',
           Number.isFinite(a.distance_m) ? (a.distance_m/1000).toFixed(2)+' km' : '',
@@ -215,7 +251,8 @@
         node = el('input');
         node.type = 'datetime-local';
         node.step = '1';
-        node.value = tz.local(value ? new Date(value) : new Date());
+        node.value = value ? tz.local(new Date(value)) :
+          formName==='preview_training_memory' && prefill.localOccurredAt ? prefill.localOccurredAt : tz.local(new Date());
         const original = node.value;
         parse = s => value && s === original ? value : tz.iso(s,node);
       } else {
@@ -227,7 +264,9 @@
         if (value !== undefined) node.value = value;
         parse = s => s;
       }
-      const group = el('label','tf-input');
+      const manualDistance=formName==='preview_training_memory'&&key==='distance_m';
+      const compound=manualDistance||key==='occurred_at';
+      const group = el(compound?'div':'label','tf-input');
       node.name = key;
       node.autocomplete = 'off';
       node.setAttribute('aria-required',String(required));
@@ -237,15 +276,42 @@
       const selectTitles={plan_id:'选择课表',session_id:'选择对应课次',goal_id:'选择目标',
         decision_id:'选择决策',notification_id:'选择通知'};
       if(node.tagName==='SELECT' && selectTitles[key])caption=selectTitles[key];
-      group.append(el('span','tf-label',caption + (required ? ' *' : '')),node);
+      if(manualDistance)caption='距离';
+      if(compound)node.setAttribute('aria-label',caption);
+      if(key==='kind')caption='想记什么？';
+      if(key==='note')node.placeholder='用自己的话记下来';
+      if(key==='idea')node.placeholder='明年春天想顺利跑完半马';
+      if(key==='rpe'&&formName==='preview_check_in')caption='训练用力感（选填，0 毫不费力，10 竭尽全力）';
+      if(formName==='preview_training_memory'&&scales[key])caption+='（0 '+scales[key][0]+'，10 '+scales[key][1]+'）';
+      group.append(el('span','tf-label',caption + (required && formName!=='preview_check_in' ? ' *' : '')),node);
+      if(manualDistance){
+        const unit=el('select','tf-unit');unit.setAttribute('aria-label','距离单位');
+        unit.add(new Option('公里','km'));unit.add(new Option('米','m'));
+        unit.value=value!==undefined?'m':'km';
+        const row=el('div','tf-amount');
+        group.append(row);row.append(node,unit);
+        const number=parse;
+        parse=s=>unit.value==='km'?Number((number(s)*1000).toFixed(6)):number(s);
+      }
       const tip = key === 'occurred_at' ? '按档案时区 '+data.timezone+' 记录。' :
         key === 'focus_sequence' ? '' : hints[key];
       if (tip) group.append(el('small','',tip));
-      if (key === 'occurred_at') group.append(button('现在',e => {
-        e.preventDefault();
-        node.value = localTime(data.timezone).local(new Date());
-      }));
-      host.append(group);
+      if (key === 'occurred_at') {
+        const time=el('details','tf-time tf-wide'),summary=el('summary');
+        const refresh=()=>summary.textContent='记录时间　'+(node.value.slice(0,16).replace('T',' ')||'未设置');
+        node.addEventListener('input',refresh);
+        refresh();
+        group.classList.add('tf-when');
+        group.append(button('现在',e => {
+          e.preventDefault();
+          node.value = localTime(data.timezone).local(new Date());
+          refresh();
+        }));
+        time.append(summary,group);host.append(time);
+      }else{
+        if(key==='kind'&&fixedKind)group.hidden=true;
+        host.append(group);
+      }
       return () => {
         if(node.disabled)return undefined;
         if (!node.validity.valid) fail(node,'请检查“'+caption+'”的格式和范围。');
@@ -371,26 +437,36 @@
       };
     }
 
-    function object(host, rule, values, optional = false) {
+    function object(host, rule, values, optional = false, memoryKind = '') {
       const required = rule.required || [];
       const fields = [];
+      const planning=host===root&&['preview_plan','preview_plan_blocks'].includes(formName);
+      const extras=memoryKind==='activity'?['avg_hr','avg_power_w','rpe','note']:
+        memoryKind==='body_status'?['soreness','stress','sleep_hours','illness','pain_area']:
+        planning?['preferred_quality_weekday','preferred_long_weekday','focus_sport','aerobic_mixing','use_saved_preferences','unavailable_weekdays','focus_sequence']:
+        host===root&&formName==='propose_goal'?['title','priority','deadline','target_metric','target_value']:[];
+      const details=el('details','tf-group tf-wide'),advanced=el('div','tf-grid');
+      details.append(el('summary','',memoryKind==='activity'?'补充心率、功率、用力感或备注':
+        memoryKind==='body_status'?'补充酸痛、睡眠或其他感受':planning?'调整排课偏好及休息日':'补充期限、优先级或目标值'),advanced);
       for (const [key, child] of Object.entries(rule.properties || {})) {
         const needed = required.includes(key);
         const name = labels[key] || weekdays[key] || key;
         const value = values[key];
+        const target=!needed&&extras.includes(key)?advanced:host;
+        if(target===advanced&&value!==undefined)details.open=true;
         if (child.type !== 'array' && child.type !== 'object') {
-          const read = scalar(host,key,child,needed,value,name);
-          fields.push({key,read,element:host.lastElementChild});
+          const read = scalar(target,key,child,needed,value,name);
+          fields.push({key,read,element:target.lastElementChild});
           continue;
         }
-        const collapsible = !needed && ['course_context','fueling','requested_sessions','aerobic_context'].includes(key);
+        const collapsible = !needed && ['course_context','fueling','requested_sessions','aerobic_context','sports'].includes(key);
         const element = el(collapsible ? 'details' : 'section','tf-group tf-wide');
         if (collapsible) element.open = Boolean(value);
-        element.append(el(collapsible ? 'summary' : 'h3','',name + (needed ? ' *' : '')));
+        if(key!=='fields'||!fixedKind)element.append(el(collapsible ? 'summary' : 'h3','',name + (needed ? ' *' : '')));
         if (hints[key]) element.append(el('p','muted small',hints[key]));
         const content = el('div');
         element.append(content);
-        host.append(element);
+        target.append(element);
         let read;
         if (child.type === 'array') {
           read = list(content,key,child,value,name);
@@ -403,10 +479,13 @@
           const views = new Map();
           function update() {
             const k = kind.value;
-            element.querySelector('p').hidden = Boolean(k);
+            const tip=element.querySelector('p');
+            tip.textContent= k==='activity'?'选项目，时长和距离至少填一项。手表已记录的训练不用再填。':
+              k==='body_status'?'只写一条感受也可以。仅保存为身体笔记，不会新增训练或代替今日签到。':
+              k?'写下你想记住的事。':hints.fields;
             if (k && !views.has(k)) {
               const box = el('div','tf-grid');
-              const input = object(box,memorySchema(k),k === values.kind ? value || {} : {},false);
+              const input = object(box,memorySchema(k),k === values.kind ? value || {} : {},false,k);
               views.set(k,{box,input});
             }
             content.replaceChildren(...(k ? [views.get(k).box] : []));
@@ -420,6 +499,7 @@
         }
         fields.push({key,read,element});
       }
+      if(advanced.children.length)host.append(details);
       return () => {
         const result = {};
         for (const field of fields) {
@@ -488,17 +568,51 @@
       const update=()=>visibility('activity_id',find('status').value!=='skipped');
       find('status').addEventListener('change',update);update();
     }
-    if(formName==='preview_check_in'){
-      for(const key of ['fatigue','soreness','pain','mood','motivation','work_stress','rpe']){
-        const input=find(key),bar=el('div','tf-score');
-        const track=el('div','tf-score-track');
-        track.append(bar);input.after(track);
-        const paint=()=>bar.style.width=(Math.max(0,Math.min(10,Number(input.value)||0))*10)+'%';
-        paint();input.addEventListener('input',paint);
+    // Keep the actual controls mounted across steps, including when editing a preview.
+    let stepper;
+    if(formName==='preview_check_in'&&questions.size){
+      const steps=[
+        ['身体感受',['fatigue','soreness','pain']],
+        ['心情和压力',['mood','motivation','work_stress']],
+        ['今天的情况',['illness','travel','alcohol']]
+      ];
+      const head=el('div','tf-progress tf-wide'),title=el('strong');
+      title.tabIndex=-1;
+      const back=button('上一步',()=>show(index-1));
+      head.append(title,back);root.append(head);
+      const pages=steps.map(([,keys])=>{
+        const page=el('div','tf-step tf-wide');
+        for(const key of keys)if(questions.has(key))page.append(questions.get(key).group);
+        root.append(page);
+        return page;
+      });
+      for(const node of [find('rpe')?.closest('.tf-input'),root.querySelector('.tf-time')]){
+        if(node)pages.at(-1).append(node);
       }
+      let index=0,submit;
+      function show(i,focus=true){
+        index=i;
+        pages.forEach((page,j)=>page.hidden=i!==j);
+        title.textContent='第 '+(i+1)+' / '+steps.length+' 步　'+steps[i][0];
+        back.hidden=i===0;
+        if(submit)submit.textContent=i===steps.length-1?'核对记录':'下一步';
+        if(focus)title.focus();
+      }
+      stepper={
+        bind(button){submit=button;show(0,false)},
+        advance(){
+          for(const key of steps[index][1]){
+            const q=questions.get(key);
+            if(q&&q.read()===undefined)fail(q.group,'请选择“'+q.caption+'”。');
+          }
+          if(index===steps.length-1)return false;
+          show(index+1);
+          return true;
+        }
+      };
     }
     return {
-      element:root,
+      element:root,stepper,
       read() {
         const result = read();
         const invalid = (key, message) => fail(root.querySelector('[name="'+key+'"]') || root,message);
@@ -535,7 +649,7 @@
           if (result.kind === 'activity' && !result.fields.duration_min && !result.fields.distance_m) {
             invalid('duration_min','请填写时长或距离。');
           }
-          if (!Object.keys(result.fields).length) invalid('kind','请至少填写一项观察或备注。');
+          if (!Object.keys(result.fields).length) invalid('note','请至少填写一项观察或备注。');
         }
         if (result.segments) {
           const expected = result.sport === 'triathlon' ? 'swimming,transition,cycling,transition,running' : result.sport;

@@ -8,19 +8,22 @@ $app = if ($env:TRIMATE_APP_HOME) { $env:TRIMATE_APP_HOME } else {
   Join-Path $env:LOCALAPPDATA 'AthleteGrowth'
 }
 $venv = Join-Path $app 'venv'
-$wheel = Get-ChildItem -LiteralPath $bundle -Filter 'athlete_growth-*.whl' -File | Select-Object -First 1
-if (-not $wheel) { throw '安装包不完整：找不到产品文件。' }
+$wheels = @(Get-ChildItem -LiteralPath $bundle -Filter 'athlete_growth-*.whl' -File)
+if ($wheels.Count -ne 1) { throw '安装包缺少产品文件或混有多个版本，请将新 ZIP 完整解压到空目录。' }
+$wheel = $wheels[0]
 $python = Join-Path $venv 'Scripts\python.exe'
 $cli = Join-Path $venv 'Scripts\athlete-growth.exe'
-if ($Web -and (Test-Path -LiteralPath $python) -and (Test-Path -LiteralPath $cli)) {
-  $installed = & $python -I -c "from importlib.metadata import version; print(version('athlete-growth'))"
+function Get-TrimateWebStatus {
+  $status = & $python -I (Join-Path $bundle 'check-web-install.py') $wheel.FullName $cli
   if ($LASTEXITCODE -ne 0) { throw '无法核对现有安装版本，请检查安装目录。' }
-  $bundled = [version]($wheel.Name.Split('-')[1])
-  $hasWeb = & $python -I -c "from importlib.util import find_spec; print(int(find_spec('athlete_growth.interfaces.web') is not None))"
-  if ([version]$installed -gt $bundled -or ([version]$installed -eq $bundled -and $hasWeb -eq '1')) {
+  return $status
+}
+if ($Web -and (Test-Path -LiteralPath $python)) {
+  if ((Get-TrimateWebStatus) -eq 'ready') {
     & $cli web --open
     exit $LASTEXITCODE
   }
+  Write-Host '正在更新 Trimate 网页，保留现有个人档案。'
 }
 New-Item -ItemType Directory -Path $app -Force | Out-Null
 Write-Host '正在安装Trimate。首次安装需要联网下载 Python 环境和依赖。'
@@ -48,6 +51,7 @@ if ($LASTEXITCODE -ne 0) { throw '安装产品依赖失败。' }
 
 if (-not (Test-Path -LiteralPath $cli)) { throw '安装未完成：找不到产品入口。' }
 if ($Web) {
+  if ((Get-TrimateWebStatus) -ne 'ready') { throw '安装后网页版本核对失败，请关闭旧服务后重新安装。' }
   & $cli web --open
   exit $LASTEXITCODE
 }

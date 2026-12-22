@@ -20,27 +20,23 @@ on_error() {
   if [ "$AUTOMATED" -eq 0 ]; then read -r -p "按回车关闭窗口..." _; fi
 }
 trap on_error ERR
-WHEEL="$(find . -maxdepth 1 -name 'athlete_growth-*.whl' -type f -print -quit)"
-if [ -z "$WHEEL" ]; then
-  echo "安装包不完整：找不到产品文件。"
+WHEELS=(./athlete_growth-*.whl)
+if [ "${#WHEELS[@]}" -ne 1 ] || [ ! -f "${WHEELS[0]}" ]; then
+  echo "安装包缺少产品文件或混有多个版本，请将新 ZIP 完整解压到空目录。"
   if [ "$AUTOMATED" -eq 0 ]; then read -r -p "按回车关闭窗口..." _; fi
   exit 1
 fi
+WHEEL="${WHEELS[0]}"
 
 PYTHON="$APP_HOME/venv/bin/python"
 CLI="$APP_HOME/venv/bin/athlete-growth"
-if [ "$WEB" -eq 1 ] && [ -x "$PYTHON" ] && [ -x "$CLI" ]; then
-  # A second launch must work offline, even from an older copy of the ZIP.
-  READY="$("$PYTHON" -I -c '
-import sys
-from importlib.metadata import version
-from importlib.util import find_spec
-installed = tuple(map(int, version("athlete-growth").split(".")))
-bundled = tuple(map(int, sys.argv[1].split("-")[1].split(".")))
-print(int(installed > bundled or
-          (installed == bundled and find_spec("athlete_growth.interfaces.web") is not None)))
-' "$WHEEL")"
-  if [ "$READY" = 1 ]; then exec "$CLI" web --open; fi
+web_status() {
+  "$PYTHON" -I check-web-install.py "$WHEEL" "$CLI"
+}
+if [ "$WEB" -eq 1 ] && [ -x "$PYTHON" ]; then
+  STATUS="$(web_status)"
+  if [ "$STATUS" = ready ]; then exec "$CLI" web --open; fi
+  echo "正在更新 Trimate 网页，保留现有个人档案。"
 fi
 
 echo "Trimate安装到：$APP_HOME"
@@ -72,7 +68,10 @@ fi
   --python "$APP_HOME/venv/bin/python" "$WHEEL"
 
 if [ "$WEB" -eq 1 ]; then
-  if [ ! -x "$CLI" ]; then echo "找不到 Trimate 网页入口。" >&2; exit 1; fi
+  if [ ! -x "$CLI" ] || [ "$(web_status)" != ready ]; then
+    echo "安装后网页版本核对失败，请关闭旧服务后重新安装。" >&2
+    exit 1
+  fi
   exec "$CLI" web --open
 fi
 

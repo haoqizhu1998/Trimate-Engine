@@ -76,6 +76,8 @@ def _validate_product_wheel(wheel: Path) -> None:
         for name in sorted(required):
             if name not in names or not archive.getinfo(name).file_size:
                 raise ValueError(f"wheel has missing or empty Web component: {name}")
+            if archive.read(name) != (source / name).read_bytes():
+                raise ValueError(f"wheel has stale Web component: {name}")
 
 
 def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
@@ -115,6 +117,7 @@ def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
         shutil.copy2(wheel, consumer / wheel.name)
         shutil.copy2(generic / "agent.md", consumer / "Trimate常驻指令.md")
         shutil.copy2(ROOT / "packaging" / "common" / "bootstrap-local.py", consumer)
+        shutil.copy2(ROOT / "packaging" / "common" / "check-web-install.py", consumer)
         for name in (
             "打开Trimate.command", "安装Trimate.command", "开始使用.command", "卸载Trimate.command",
         ):
@@ -159,6 +162,7 @@ def build_release(output: Path, wheel: Path | None = None) -> dict[str, Path]:
         shutil.copy2(wheel, windows / wheel.name)
         shutil.copy2(generic / "agent.md", windows / "Trimate常驻指令.md")
         shutil.copy2(ROOT / "packaging" / "common" / "bootstrap-local.py", windows)
+        shutil.copy2(ROOT / "packaging" / "common" / "check-web-install.py", windows)
         for name in (
             "Open-Trimate.cmd", "Install-Windows.cmd", "Install-Windows.ps1", "Start-Windows.cmd",
             "Start-Windows.ps1", "Uninstall-Windows.cmd", "Uninstall-Windows.ps1",

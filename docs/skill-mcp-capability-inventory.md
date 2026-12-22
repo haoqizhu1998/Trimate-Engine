@@ -1,6 +1,6 @@
 # Trimate 当前分工评审与 Skill / MCP 明细
 
-核查日期：2026-12-11（Asia/Shanghai）。当前源码引擎 0.21.1、Agent 1.20.1、能力契约 1.27；历史产品包 V1.19.0 为 1.26，不会自动包含本次新工具。本清单依据当前源码生成，不代表每个宿主已重载、设备已连接或真实账号已验收。
+V1.21.0 随包引擎 0.22.0、Agent 1.21.0、能力契约 1.27；V1.19.0 的能力契约为 1.26，更新后需重载宿主。本清单依据当前源码生成，不代表每个宿主已重载、设备已连接或真实账号已验收。
 
 ## 结论与分工
 
@@ -38,7 +38,7 @@
 | [`endurance-athlete-assessment`](../experience/skills/endurance-athlete-assessment/SKILL.md) | 基础运动画像 / 0.4.0 | 渐进了解主项、基础水平、训练时间与目标；读取专项测试参考。 | 缺少独立的完整运动员画像快照保存工具。 |
 | [`athlete-goal-plan`](../experience/skills/athlete-goal-plan/SKILL.md) | 目标共创与计划衔接 / 0.8.0 | 把用户想法变成目标，管理新增、替换、删除，并衔接计划。 | 目标变更不自动批准新课表；后续排课组合 training-plan。 |
 | [`training-plan`](../experience/skills/training-plan/SKILL.md) | 训练计划制定与调整 / 1.18.0 | 依据目标、历史训练、时间、偏好和状态制定七天草案；支持双练、砖课及距离或时间目标。 | 2–12 周只提供重点与上限预测；完整专项多周逐日处方尚未实现。 |
-| [`workout-feedback`](../experience/skills/workout-feedback/SKILL.md) | 单次与昨日训练分析 / 1.6.0 | 识别可观察课型，读取所有已存圈段，结合身体、目标、计划和环境解释。 | 高级指标、分项关联和精确环境对齐仍有缺口；不能从描述变化直接判因果。 |
+| [`workout-feedback`](../experience/skills/workout-feedback/SKILL.md) | 单次与昨日训练分析 / 1.7.1 | 识别可观察课型，读取所有已存圈段，结合身体、目标、计划和环境解释。 | 高级指标、分项关联和精确环境对齐仍有缺口；不能从描述变化直接判因果。 |
 | [`athlete-daily-review`](../experience/skills/athlete-daily-review/SKILL.md) | 今日训练与身体复盘 / 0.5.0 | 按训练总结、身体状态、目标、详细数据、原因、未来建议组织日报。 | 今日怎么练需组合决策教练；日报不是自动完成的训练处方。 |
 | [`weekly-review`](../experience/skills/weekly-review/SKILL.md) | 周训练复盘 / 0.4.0 | 汇总逐活动执行、已确认课表完成状态和下周调整依据。 | 未确认的活动匹配不算完成；需组合计划 Skill 才能修改下一周。 |
 | [`body-assessment`](../experience/skills/body-assessment/SKILL.md) | 身体与近期训练状态 / 1.2.0 | 解释睡眠、HRV、静息心率、主观感受及六周分项目训练暴露。 | 训练量变化不等于体能变化；没有完整结构化评估保存工具。 |

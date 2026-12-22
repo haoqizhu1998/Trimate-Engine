@@ -186,11 +186,14 @@
   }
 
   window.renderCalendar = (data, openSession, links={}) => {
-    const start = day(data.start_date), today = day(data.date);
+    const today = day(data.date), requested = day(links.day);
+    const linked = Number.isFinite(requested) && label(requested) === links.day;
+    // A date linked from wellness or the week strip can predate the first workout.
+    const start = Math.min(day(data.start_date), linked ? requested : today);
     if (selected === lastToday || selected < start || selected > today) selected = today;
     lastToday = today;
-    if(links.day&&Number.isFinite(day(links.day))){
-      selected=Math.max(start,Math.min(day(links.day),today));filter='all';subtype='';
+    if(linked){
+      selected=Math.min(requested,today);filter='all';subtype='';
     }
     const activities = data.activities.map((r, index) => ({
       ...r, index, day: day(r.date), sport: Object.hasOwn(sports, r.sport) ? r.sport : 'other'

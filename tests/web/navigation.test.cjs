@@ -7,6 +7,7 @@ const code=readFileSync(require('node:path').join(__dirname,'../../src/athlete_g
 
 async function start(){
   const records={},history=[],label={textContent:'今日概览'},actions=[];
+  const listeners={};
   const element=id=>records[id]??=( {
     hidden:true,textContent:'',title:'',dataset:{},classList:{add(){},remove(){}},
     replaceChildren(){},querySelector:()=>label
@@ -15,9 +16,11 @@ async function start(){
   const update=id=>({revision:id,activities:[{id,sport_label:'跑步',distance_m:3100,date:'2026-08-20'}],sync:{status:'completed'}});
   let dashboard=update('original'),poll,failOnce=false;
   const context={
-    document:{getElementById:element,body:{dataset:{}},querySelectorAll:()=>[],querySelector:()=>label,addEventListener(){}},
+    document:{getElementById:element,body:{dataset:{}},querySelectorAll:()=>[],
+      querySelector:s=>s.startsWith('nav ')?label:null,addEventListener:(name,fn)=>listeners[name]=fn},
     window:{addEventListener(){},scrollTo(){}},history:{replaceState:push,pushState:push},
     location:{hash:''},sessionStorage:{getItem:()=>''},Journey:{bind(){}},
+    requestAnimationFrame:fn=>setImmediate(fn),
     TrimateMap:{close(){}},TrimateStudio:{clear(){},render(){},devicesByActivity:async()=>new Map()},
     setInterval:fn=>poll=fn,renderWorkbench:()=>{element('main').innerHTML='unsaved'},
     renderHistory:(data,{id})=>actions.push(id),
@@ -30,10 +33,91 @@ async function start(){
     }
   };
   await runInNewContext(code,context);
-  return {context,element,label,history,actions,poll,ingest(id,offline=false){
+  return {context,element,label,history,actions,poll,listeners,ingest(id,offline=false){
     dashboard=update(id);failOnce=offline;
   }};
 }
+
+test('a workout arriving during keyboard navigation updates Today once focus leaves',async()=>{
+  const {context,element,poll,listeners,ingest}=await start();
+  let focused=true;
+  const query=context.document.querySelector;
+  context.document.querySelector=s=>s.includes(':focus-visible')&&focused?{}:query(s);
+  const rendered=[];
+  context.TrimateStudio.render=(page,data)=>rendered.push([page,data.revision]);
+  ingest('new-workout');
+  await poll();
+  assert.equal(element('joChanged').hidden,false);
+  assert.deepEqual(rendered,[]);
+  focused=false;
+  listeners.focusout();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(rendered,[['today','new-workout']]);
+  assert.equal(element('joChanged').hidden,true);
+  await poll();
+  assert.equal(rendered.length,1);
+});
+
+test('delayed Today refresh does not replace a newly opened form',async()=>{
+  const {context,element,poll,listeners,ingest}=await start();
+  const query=context.document.querySelector;
+  context.document.querySelector=s=>s.includes(':focus-visible')?{}:query(s);
+  ingest('new-workout');
+  await poll();
+  listeners.focusout();
+  context.document.querySelector=query;
+  context.route('tools','preview_training_memory',{kind:'activity'});
+  await new Promise(resolve=>setImmediate(resolve));
+  await poll();
+  assert.equal(element('main').innerHTML,'unsaved');
+});
+
+test('the next poll catches up if a dialog was open when focus moved',async()=>{
+  const {context,element,poll,listeners,ingest}=await start();
+  const query=context.document.querySelector;
+  context.document.querySelector=s=>s.includes(':focus-visible')?{}:query(s);
+  const rendered=[];
+  context.TrimateStudio.render=(page,data)=>rendered.push(data.revision);
+  ingest('latest');
+  await poll();
+  element('dialog').open=true;
+  context.document.querySelector=query;
+  listeners.focusout();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(rendered,[]);
+  element('dialog').open=false;
+  await poll();
+  assert.deepEqual(rendered,['latest']);
+});
+
+test('a failed refresh cancels pending history loads and keeps a working retry',async()=>{
+  const {context,element,actions,ingest}=await start();
+  let resolveDevices;
+  context.TrimateStudio.devicesByActivity=()=>new Promise(resolve=>resolveDevices=resolve);
+  context.route('analysis');
+  assert.equal(element('tmSub').hidden,false);
+  ingest('new-workout',true);
+  await element('reload').onclick();
+  resolveDevices(new Map());
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(actions,[]);
+  assert.equal(element('tmSub').hidden,true);
+  assert.equal(element('joBack').disabled,true);
+  assert.match(element('main').innerHTML,/id="retry"/);
+  await element('retry').onclick();
+  assert.equal(context.document.body.dataset.view,'today');
+});
+
+test('the empty map offers a way to reach device settings and sync',async()=>{
+  const {context,element}=await start();
+  let bridge;
+  context.TrimateMap.open=conn=>bridge=conn;
+  context.route('explore');
+  bridge.devices();
+  assert.equal(context.document.body.dataset.view,'devices');
+  assert.equal(element('explore').hidden,true);
+  assert.equal(element('joBack').disabled,false);
+});
 
 test('polling preserves the open form and navigation state never serializes the athlete',async()=>{
   const {context,element,label,history,actions,poll,ingest}=await start();

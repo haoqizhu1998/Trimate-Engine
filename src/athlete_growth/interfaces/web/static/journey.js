@@ -1,115 +1,252 @@
 /* Private first launch, device help, contextual actions and local command picker. */
 window.Journey=(()=>{
   'use strict';
+  // Decorative linework only. This scene contains no activity or location data.
   function artwork(){
-    const point=(a,r)=>[150+r*Math.sin(a),150-r*Math.cos(a)].map(x=>x.toFixed(1)).join(',');
-    const strokes=Array.from({length:168},(_,i)=>{
-      const a=i*Math.PI/84;
-      const r=72+Math.abs(39*Math.sin(a*3)+17*Math.cos(a*9))+12*Math.sin(i*13);
-      return `<path stroke="${['#67f1bd','#78bfff','#b3a0ff'][Math.floor(i/56)]}" d="M${point(a,58)} L${point(a,r)}"/>`;
-    }).join('');
-    return `<svg viewBox="0 0 300 300" class="jo-art" aria-hidden="true"><circle cx="150" cy="150" r="140" stroke="#42706e" stroke-dasharray="1 6"/><circle cx="150" cy="150" r="52" stroke="#385355"/>${strokes}<path d="M126 134h49l-17 32-5-9 8-15h-31zm8 14h17l-4 8 6 11-4 7z" stroke="none" fill="#69efc1"/></svg>`;
+    const trail='M65 485 C119 417 225 485 221 449 S128 406 191 380 S406 409 411 368 S291 337 307 315 Q315 303 350 281';
+    const ridge='M-20 378 Q110 291 253 317 T543 277';
+    const contours=Array.from({length:24},(_,i)=>
+      `<path d="${ridge}" transform="translate(0 ${i*12})" opacity="${(.26-i*.009).toFixed(3)}"/>`).join('');
+    return `<div class="jo-scene" aria-hidden="true"><svg viewBox="0 0 520 560" preserveAspectRatio="xMidYMid slice" focusable="false">
+      <defs>
+        <linearGradient id="joSky" x2="0" y2="1">
+          <stop stop-color="#0d232d"/><stop offset=".4" stop-color="#267671"/><stop offset=".74" stop-color="#0c242b"/>
+        </linearGradient>
+        <radialGradient id="joSun"><stop stop-color="#ffd391" stop-opacity=".48"/><stop offset="1" stop-color="#f8cc83" stop-opacity="0"/></radialGradient>
+        <linearGradient id="joRidge" x2=".4" y2="1"><stop stop-color="#154b48"/><stop offset="1" stop-color="#0c202a"/></linearGradient>
+        <linearGradient id="joRoute" x2=".8" y2="0"><stop stop-color="#3d907d"/><stop offset=".44" stop-color="#69efc1"/><stop offset="1" stop-color="#d8fff0"/></linearGradient>
+      </defs>
+      <rect width="520" height="560" fill="url(#joSky)"/>
+      <circle cx="347" cy="163" r="204" fill="url(#joSun)"/>
+      <g stroke="#addec7" stroke-opacity=".28" stroke-width=".8">
+        <circle cx="347" cy="163" r="109" stroke-dasharray="1 6"/><circle cx="347" cy="163" r="130"/>
+        <path d="M347 25v16M209 163h16M469 163h16"/>
+      </g>
+      <circle cx="347" cy="163" r="57" fill="#ffd697"/>
+      <path d="M0 166l56 15 90 -32 73 29 27 -8 90 30 92 -54 55 24 37 -19V560H0Z" fill="#3e8e82"/>
+      <path d="M0 216L77 166l43 22 60 -31 38 43 22 -10 93 41 105 -36 82 32V560H0Z" fill="#23665f"/>
+      <path d="M0 136L78 207l59 -8 112 94 119 -38 76 -41 76 -7V560H0Z" fill="#17454a"/>
+      <path d="M199 318L386 223l55 -3 79 -57V560H0V324Z" fill="#14353e"/>
+      <path d="M0 203q118 10 232 92t288 17V560H0Z" fill="#205657"/>
+      <path d="${ridge}V575H-20Z" fill="url(#joRidge)"/>
+      <g stroke="#61bfa5" stroke-width="1">${contours}</g>
+      <path d="${trail}" stroke="#7af9c2" stroke-width="14" opacity=".09"/>
+      <path d="${trail}" stroke="#7af9c2" stroke-width="6" opacity=".22"/>
+      <path class="jo-track-line" d="${trail}" stroke="url(#joRoute)" stroke-width="3" pathLength="1"/>
+      <circle cx="221" cy="449" r="4" stroke="#8ceec7" fill="#124538"/>
+      <circle cx="411" cy="368" r="4" stroke="#8ceec7" fill="#124538"/>
+      <circle cx="350" cy="281" r="19" fill="#92ffcf" opacity=".16"/>
+      <circle cx="350" cy="281" r="9" fill="#123635" stroke="#b2fbdc" stroke-width="2"/>
+      <circle cx="350" cy="281" r="4" fill="#b2fbdc"/>
+    </svg></div>`;
   }
+
+  function localZone(zone){
+    try{
+      const format=new Intl.DateTimeFormat('zh-CN',{timeZone:zone,timeZoneName:'long'});
+      return format.formatToParts().find(p=>p.type==='timeZoneName')?.value||zone;
+    }catch{return ''}
+  }
+
   function welcome(){
     document.body.dataset.view='welcome';
-    $('main').innerHTML=`<div class="jo-welcome panel">
-      <section><div class="jo-logo">Trimate</div>
-      <h1>每一次训练，都有迹可循。</h1>
-      <p>把跑步、骑行、游泳和日常体感放到同一本训练日历里。数据保存在这台电脑上。</p>
-      <form id="joSetup">
-        <label class="field">怎么称呼你<input type="text" required id="joName" maxlength="48" autocomplete="off" placeholder="输入昵称"></label>
-        <label class="field">训练时区<input required id="joZone" maxlength="80" list="joZones" autocomplete="off"><datalist id="joZones"></datalist></label>
-        <small>训练按这个时区归日，默认使用公制。无需注册或配置模型。</small>
-        <button class="primary" type="submit">核对档案 ${icon('chevron')}</button>
-      </form>
-      <div id="joConfirm" hidden class="stack"><div class="notice"><h3></h3><p></p></div>
-        <small>确认后会在本机创建新档案。设备授权和同步可在建档后另行设置。</small>
-        <div class="buttons"><button class="outline" id="joEdit">修改</button><button class="primary" id="joCreate">确认创建本机档案</button></div>
-      </div><p id="joError" class="danger" role="alert"></p></section>
-      <aside>${artwork()}<span>训练年轮 · 图形示意</span></aside></div>`;
-    $('joZone').value=Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Shanghai';
-    for(const z of Intl.supportedValuesOf?.('timeZone')||['Asia/Shanghai','Asia/Hong_Kong','UTC']){
+    $('main').innerHTML=`<div class="jo-welcome">
+      <section>
+        <div class="jo-logo"><svg aria-hidden="true" viewBox="0 0 44 36"><path d="M2 4h39L22 34l-7-11M8 14h15l-5 8"/></svg>Trimate</div>
+        <form id="joSetup">
+          <h1><label for="joName">你好，怎么称呼你？</label></h1>
+          <p>用日历回顾每一次训练，在地图上点亮跑过的新路。</p>
+          <input type="text" required id="joName" maxlength="48" autocomplete="nickname" placeholder="输入你的昵称">
+          <details id="joClock"><summary><span id="joLocal"></span><span>更改时区</span></summary>
+            <label class="field">训练日期按此时区计算<input id="joZone" maxlength="80" list="joZones" autocomplete="off"></label>
+            <datalist id="joZones"></datalist>
+          </details>
+          <button class="primary" type="submit">继续 ${icon('chevron')}</button>
+        </form>
+        <div id="joConfirm" hidden>
+          <h1 tabindex="-1">确认你的训练档案</h1>
+          <p>确认后在这台电脑上创建档案。设备可以稍后连接。</p>
+          <dl><div><dt>昵称</dt><dd id="joWho"></dd></div><div><dt>时区</dt><dd id="joWhere"></dd></div><div><dt>单位</dt><dd>公制（公里、千克）</dd></div></dl>
+          <div class="buttons"><button class="outline" id="joEdit">修改</button><button class="primary" id="joCreate">确认创建</button></div>
+        </div>
+        <p id="joError" class="danger" role="alert"></p>
+        <button class="link" id="joRecover" hidden>重新读取档案 ${icon('chevron')}</button>
+        <small class="jo-privacy"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 018 0v3m-4 4v3"/></svg>数据保存在本机，无需注册</small>
+      </section>${artwork()}</div>`;
+    const form=$('joSetup'),check=$('joConfirm'),error=$('joError'),zone=$('joZone'),name=$('joName');
+    const detected=Intl.DateTimeFormat().resolvedOptions().timeZone;
+    zone.value=detected||'Asia/Shanghai';
+    const zones=Intl.supportedValuesOf?.('timeZone')||[];
+    for(const z of new Set([zone.value,'Asia/Shanghai','Asia/Hong_Kong','UTC',...zones])){
       $('joZones').append(new Option(z,z));
     }
-    const form=$('joSetup'),check=$('joConfirm'),error=$('joError');
+    zone.oninput=()=>{
+      const tz=zone.value.trim(),label=tz&&localZone(tz);
+      $('joLocal').textContent=label?(tz===detected?'本机时间 · ':'')+label:'请选择时区';
+    };
+    zone.oninput();
     let fields;
     form.onsubmit=e=>{
       e.preventDefault();
-      fields={name:$('joName').value.trim(),timezone:$('joZone').value.trim()};
-      if(!fields.name){error.textContent='请填写一个昵称。';$('joName').focus();return}
-      try{new Intl.DateTimeFormat('zh-CN',{timeZone:fields.timezone})}
-      catch{error.textContent='请选择有效的时区，例如 Asia/Shanghai。';$('joZone').focus();return}
+      const nickname=name.value.trim(),timezone=zone.value.trim();
+      if(!nickname){error.textContent='请填写一个昵称。';name.focus();return}
+      const label=localZone(timezone);
+      if(!timezone||!label){
+        error.textContent='请选择有效的时区，例如 Asia/Shanghai。';
+        $('joClock').open=true;zone.focus();return;
+      }
+      fields={name:nickname,timezone};
       error.textContent='';
-      check.querySelector('h3').textContent=fields.name;
-      check.querySelector('p').textContent=fields.timezone+' · 公制';
-      check.hidden=false;form.hidden=true;$('joEdit').focus();
+      $('joWho').textContent=nickname;
+      $('joWhere').textContent=label+' · '+timezone;
+      check.hidden=false;form.hidden=true;check.querySelector('h1').focus();
     };
-    $('joEdit').onclick=()=>{check.hidden=true;form.hidden=false;error.textContent='';$('joName').focus()};
-    $('joCreate').onclick=async()=>{
-      $('joCreate').disabled=$('joEdit').disabled=true;
+    const create=$('joCreate'),edit=$('joEdit'),recover=$('joRecover');
+    edit.onclick=()=>{
+      check.hidden=true;form.hidden=false;
+      error.textContent='';name.focus();
+    };
+    recover.onclick=refresh;
+    create.onclick=async()=>{
+      if(!fields||create.disabled||check.hidden)return;
+      create.disabled=edit.disabled=true;
+      create.textContent='正在创建…';
       try{
         await api('setup',{...fields,consent:true});
         await refresh();
       }catch(e){
-        error.textContent=e.message+' 如已提交，请刷新页面核对。';
-        $('joCreate').disabled=$('joEdit').disabled=false;
+        error.textContent=e.message;
+        recover.hidden=false;
+        create.textContent='确认创建';edit.disabled=false;
       }
     };
+    form.addEventListener('input',()=>{error.textContent='';create.disabled=false;recover.hidden=true});
   }
   const sources={
-    'garmin-cn':['佳明中国区','在终端把邮箱换成自己的，登录后再执行第二行导入。默认列出最近 7 天，可按需修改日期。','athlete-growth garmin-cn-login --email "你的邮箱"'],
-    'garmin-global':['佳明国际区','在本机终端按提示输入国际区的 Personal API Key。连接后会创建同步策略。第二行可立即导入最近 7 天。','athlete-growth garmin-global-connect'],
-    coros:['高驰 COROS','试验性连接。按顺序执行，完成浏览器授权后再运行第三行和第四行。无法读到活动编号时可用导出文件。','athlete-growth coros-helper-install\nathlete-growth coros-login-start\nathlete-growth coros-login-finish'],
-    suunto:['松拓 Suunto','先安装 suuntool 并在本机登录。完成后选择日期查询。','suuntool login'],
-    zepp:['华米 / Amazfit','在 Mac 上打开 ZeppBridge，授权读取运动数据，再选择日期查询。'],
-    'huawei-health':['华为运动健康','先在本机配置并授权华为运动健康 MCP 桥接，仅监听本机地址。完成后选择日期查询。'],
-    'apple-health':['苹果健康','在 iPhone 授权 health-hub 采集，在 Mac 接收后把命令中的路径换成实际文件路径。','athlete-growth apple-health-hub-connect /path/to/health.sqlite'],
-    file:['从文件导入','在本机终端中把示例路径换成你自己的活动文件。导入后回到这里刷新。','athlete-growth import-file /path/to/activities.csv']
+    'garmin-cn':['佳明中国区','用中国区账号登录后，导入近 7 天记录。有定位的跑步还会点亮地图。'],
+    'garmin-global':['佳明国际区','用国际区的 Personal API Key 连接。连接成功会启用同步设置，再导入近 7 天记录。'],
+    coros:['高驰 COROS','目前是试验功能。授权后可导入近 7 天记录。如果没有活动编号，可改用文件导入。'],
+    suunto:['松拓 Suunto','在电脑安装并登录 suuntool，再回来选择要导入的日期。'],
+    zepp:['华米 / Amazfit','在 Mac 上打开 ZeppBridge 并授权读取运动数据，再选择日期。'],
+    'huawei-health':['华为运动健康','先在电脑配置并授权 Huawei Health MCP，仅允许本机访问，再回来选择日期。'],
+    'apple-health':['苹果健康','需要 iPhone 和 Mac。先在 iPhone 授权 health-hub 采集，等 Mac 收到数据后再连接。'],
+    file:['从文件导入','支持 FIT、TCX、CSV、JSON 训练文件和苹果健康导出的 ZIP 或 XML。导入文件不会开启自动同步。']
   };
-  function connect(initial){
-    modal('接入训练数据',`<div class="stack"><label class="field">选择来源<select aria-label="选择来源" id="joSource"></select></label>
-      <p id="joHow"></p><pre id="joCmd" tabindex="0"></pre>
-      <details id="joPolicy" hidden><summary>可选 · 设置日常同步</summary>
-        <p>在登录和首次同步成功后，下面的命令会设置或更新该来源的同步策略，每 30 分钟回查 3 天。后台自动执行还需要已安装的本机调度任务。</p>
-        <pre></pre></details>
-      <small>命令需在已安装 Trimate 的终端中执行。若指定了私有目录，请使用同一目录。设备密码和密钥只在本机授权时输入。</small>
-      <div class="buttons"><button class="outline" id="joCheck">检查连接</button><button class="primary" id="joImport"></button></div></div>`);
-    const list=$('joSource');
-    for(const [key,[label]] of Object.entries(sources))list.add(new Option(label,key));
-    if(Object.hasOwn(sources,initial))list.value=initial;
-    const go=(id,prefill)=>{$('dialog').close();openTool(id,prefill)};
-    $('joCheck').onclick=()=>go('get_device_connection_status');
-    list.onchange=()=>{
-      const key=list.value,[,desc,cmd]=sources[key];
-      const start=new Date(Date.parse(data.date)-6*86400000).toISOString().slice(0,10);
-      const initialSync=['garmin-cn','garmin-global','coros'].includes(key);
-      $('joPolicy').hidden=!initialSync||key==='garmin-global';$('joPolicy').open=false;
-      $('joPolicy').querySelector('pre').textContent='athlete-growth automation-configure --source '+key;
-      $('joHow').textContent=desc;$('joCmd').hidden=!cmd;
-      $('joCmd').textContent=(cmd||'')+(initialSync?'\nathlete-growth sync --source '+key+' --start '+start+' --end '+data.date:'');
-      const query=['zepp','suunto','apple-health','huawei-health'].includes(key);
-      $('joImport').textContent=query?'选择查询日期':'刷新本机记录';
-      $('joImport').onclick=()=>{
-        if(!query){$('dialog').close();refresh();return}
-        go('query_device_source',{source:key});
-      };
-    };
-    list.onchange();
+  function sourceSteps(key,day){
+    const start=new Date(Date.parse(day)-6*86400000).toISOString().slice(0,10);
+    const sync=['导入近 7 天记录',`sync --source ${key} --start ${start} --end ${day}`];
+    return ({
+      'garmin-cn':[['按提示输入账号、密码和验证码','garmin-cn-login'],sync],
+      'garmin-global':[['按提示输入个人密钥','garmin-global-connect'],sync],
+      coros:[['安装高驰授权助手','coros-helper-install'],['在浏览器中授权','coros-login-start'],
+        ['授权后完成连接','coros-login-finish'],sync],
+      suunto:[['登录松拓','suuntool login']],
+      'apple-health':[['在命令末尾加空格，拖入 health-hub 的数据库文件，再按回车','apple-health-hub-connect']],
+      file:[['FIT、TCX、CSV 或 JSON 训练文件','import-file'],
+        ['苹果健康导出的 ZIP 或 XML','import-file --source apple-health']]
+    })[key]||[];
   }
+  function connect(initial,personal){
+    const go=(id,prefill)=>{$('dialog').close();openTool(id,prefill)};
+    const refreshHere=()=>{$('dialog').close();refresh()};
+    const isWin=/Win/.test(navigator.platform),isMac=/Mac/.test(navigator.platform);
+    modal('连接设备',`<div id="joSource"></div>`);
+    const root=$('joSource');
+    function list(){
+      $('dialogTitle').textContent='你用什么记录训练？';
+      const pairs=Object.entries(sources);
+      root.innerHTML=`<div class="jo-brands">${pairs.map(([key,[label]])=>
+        `<button class="outline" data-brand="${key}">${label}${icon('chevron')}</button>`).join('')}</div>
+        <div class="jo-between"><button class="link" id="joCheck">检查连接状态</button>
+        <button class="link" id="joManual">没有设备，手动记录</button></div>`;
+      root.querySelectorAll('[data-brand]').forEach(b=>b.onclick=()=>guide(b.dataset.brand));
+      $('joCheck').onclick=()=>go('get_device_connection_status');
+      $('joManual').onclick=()=>go('preview_training_memory',{kind:'activity'});
+    }
+    function guide(key){
+      const [label,desc]=sources[key];
+      const steps=sourceSteps(key,data.date);
+      const query=['zepp','suunto','apple-health','huawei-health'].includes(key);
+      const policy=['garmin-cn','coros','zepp'].includes(key);
+      const prefix=isWin?'& "$env:LOCALAPPDATA\\AthleteGrowth\\venv\\Scripts\\athlete-growth.exe"':
+        isMac?'"$HOME/.local/share/athlete-growth/venv/bin/athlete-growth"':'athlete-growth';
+      const command=([hint,cmd],i)=>{
+        const text=cmd.startsWith('suuntool ')?cmd:prefix+' '+cmd;
+        return `<div class="jo-command"><div class="jo-between"><b>${i===undefined||key==='file'?'':i+1+'. '}${hint}</b>
+          <button class="link" data-copy>复制</button></div><pre tabindex="0">${html(text)}</pre></div>`;
+      };
+      const terminal=isWin?'PowerShell':'终端';
+      $('dialogTitle').textContent=label;
+      root.innerHTML=`<div class="jo-guide">
+        <button id="joChoose" class="link">‹ 换一个来源</button>
+        <p>${desc}</p>
+        <div id="joReady" hidden><p>已启用同步。下一步可核对所有已启用的设备，再决定是否同步。</p>
+          <button class="primary" id="joSyncNow">核对并同步</button></div>
+        ${steps.length?`<details id="joHelp" ${key==='file'?'open':''}><summary>${key==='file'?'怎样导入文件？':'第一次连接？查看步骤'}</summary>
+          <p>新开一个${terminal}窗口，${key==='file'?'按文件类型只复制一条命令。粘贴后加一个空格，拖入文件，再按回车。':
+            (steps.length>1?'依次执行下面的命令。':'复制并粘贴下面的命令。')+'密码和密钥仅在本机授权时输入。'}</p>
+          ${steps.map(command).join('')}</details>`:''}
+        ${policy?`<details><summary>可选 · 开启定期同步</summary>
+          <p>首次导入成功后，在${terminal}执行下方命令将同步设为每 30 分钟回查 3 天。已设置的间隔也会被更新。自动运行还需安装本机后台任务。</p>
+          ${command(['设置同步间隔','automation-configure --source '+key])}</details>`:''}
+        ${steps.length||policy?`<small>命令按默认安装位置生成。自定义安装或数据目录时，请先核对路径和档案。</small>`:''}
+        <div class="jo-between">
+          ${key==='file'?'':`<button class="link" id="joCheck">检查连接状态</button>`}
+          <button class="${steps.length&&key!=='file'?'link':'primary'}" id="joImport">${query?'已授权，选择日期':'已导入，刷新记录'}</button>
+        </div></div>`;
+      $('joChoose').onclick=list;
+      if($('joCheck'))$('joCheck').onclick=()=>go('get_device_connection_status');
+      $('joImport').onclick=query?()=>go('query_device_source',{source:key}):refreshHere;
+      const ready=$('joReady');
+      $('joSyncNow').onclick=()=>go('run_sync_now');
+      if(key!=='file'){
+        personal??=api('personal');
+        personal.then(p=>{
+          if(!ready.isConnected)return;
+          const item=p.devices.find(d=>d.source===key);
+          ready.hidden=!item?.policy?.enabled;
+          if(steps.length&&ready.hidden&&!item?.count&&!item?.last_run&&!item?.last_query){
+            $('joHelp').open=true;
+          }
+        }).catch(()=>{});
+      }
+      root.querySelectorAll('[data-copy]').forEach(b=>{
+        b.onclick=async()=>{
+          const pre=b.closest('.jo-command').querySelector('pre');
+          try{await navigator.clipboard.writeText(pre.textContent);b.textContent='已复制'}
+          catch{pre.focus();window.getSelection()?.selectAllChildren(pre);b.textContent='请手动复制'}
+        };
+      });
+      $('dialog').scrollTop=0;
+    }
+    if(Object.hasOwn(sources,initial))guide(initial);else list();
+  }
+
   function empty(root,d,s){
-    root.innerHTML=`<div class="row head st-head"><div class="title"><h1>从这里开始</h1><span>${d.date}</span></div>
-      <button class="outline" data-jump="devices">设备与同步 ${icon('chevron')}</button></div>
-      <section class="panel jo-empty"><div><small>本机训练档案</small><h2>把第一次训练放进年轮</h2>
-      <p>连接设备或导入文件，就能回看训练节奏、分圈和有定位的跑步路线。还没准备好设备，也能先记下今天的感受。</p>
-      <div class="st-actions"><button id="joConnect" class="primary">接入训练数据 ${icon('chevron')}</button>
-      <button class="outline" data-job="run_sync_now">已连接，核对同步</button></div></div>${artwork()}</section>
-      <div class="st-three jo-first">
-      ${[[d.today.check_in?'查看我的签到':'记录今天的体感','睡眠、疲劳和疼痛感受',d.today.check_in?'get_recent_check_ins':'preview_check_in','heart'],
-          ['手动记录训练','录入未被设备记录的一次运动','preview_training_memory','running'],
-          ['设定训练目标','从想完成的事情开始','propose_goal','star']].map(([label,hint,id,glyph])=>`<button class="panel" data-job="${id}">${icon(glyph)}<b>${label}</b><small>${hint}</small></button>`).join('')}
+    root.innerHTML=`<section class="jo-empty">
+      <div class="jo-start"><span class="jo-date">${html(d.date)}</span>
+        <h1>记下第一条训练</h1>
+        <p>同步运动手表，回看最近的表现。没戴表？手动记下这次训练就好。</p>
+        <div class="st-actions">
+          <button id="joConnect" class="primary">连接运动设备 ${icon('chevron')}</button>
+          <button class="outline" data-job="preview_training_memory" data-kind="activity">手动记录训练</button>
+        </div>
+        <div class="jo-pair"><button class="link" id="joFile">从文件导入</button>
+          <button class="link" hidden id="joSync">连接其他设备</button></div>
+      </div>${artwork()}</section>
+      <div class="jo-first">
+        <button data-job="${d.today.check_in?'get_recent_check_ins':'preview_check_in'}">${icon('heart')}${d.today.check_in?'查看今天的体感':'记录今天的体感'}</button>
+        <button data-job="propose_goal">${icon('star')}设定训练目标</button>
       </div><section id="joEarlyHealth" hidden><div class="row"><h2>已记录的身体数据</h2><button class="link" data-jump="health">查看趋势 ›</button></div><div id="stTiles" class="st-tiles"></div></section>`;
-    $('joConnect').onclick=()=>connect();
-    root.querySelector('[data-job="preview_training_memory"]').dataset.kind='activity';
+    const start=$('joConnect'),sync=$('joSync');
+    start.onclick=()=>connect(null,s.personal);
+    $('joFile').onclick=()=>connect('file',s.personal);
+    s.personal?.then(p=>{
+      if(!start.isConnected||!p.devices.some(item=>item.policy?.enabled))return;
+      start.textContent='核对并同步';
+      start.onclick=null;start.dataset.job='run_sync_now';
+      sync.hidden=false;sync.onclick=()=>connect(null,s.personal);
+    }).catch(()=>{});
   }
 
   function search(){
@@ -132,7 +269,7 @@ window.Journey=(()=>{
       {label:'连接设备与文件导入',hint:'接入指南',run:()=>connect()},
       ...Object.entries(sources).slice(0,-1).map(([id,[label]])=>({label,hint:'设备接入',run:()=>connect(id)})),
       ...[['睡眠','sleep_minutes'],['夜间 HRV','last_night_avg_ms'],['静息心率','resting_hr'],['身体电量','body_battery'],['步数','steps'],['压力','average_stress'],['体重','weight_kg']].map(([label,k])=>({label,hint:'身体数据',run:()=>route('health',k)})),
-      ...[['城市迷雾','fog'],['跑步足迹','routes'],['热力图','heat']].map(([label,k])=>({label,hint:'探索世界',run:()=>route('explore','',{mode:k})}))
+      ...[['城市迷雾','fog'],['跑步足迹','routes'],['热力图','heat']].map(([label,k])=>({label,hint:'探索地图',run:()=>route('explore','',{mode:k})}))
     ];
     const rows=data.activities.map(a=>({label:[a.sport_label,a.name].filter(Boolean).join(' · '),
       hint:a.date+' '+a.time,run:()=>route('analysis',a.id)}));

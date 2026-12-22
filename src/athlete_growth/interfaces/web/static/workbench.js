@@ -52,12 +52,11 @@ const titles=Object.assign({},...Object.values(sections),confirmations);
 window.trimateActions=()=>Object.entries(sections).flatMap(([group,items])=>
   Object.entries(items).filter(([id])=>!confirmations[id]).map(([id,label])=>({id,label,group})));
 const help={
-  preview_check_in:'按实际体感填写，未保存前不会影响今天的记录。',preview_training_decision:'先看本机给出的选项和依据，再决定是否记录。记录选择不会自动改课。',
-  propose_goal:'新建时填写你的想法、目标类型、标题和优先级。先保存草案，核对后再正式确认。',preview_goal_change:'更改目标会保留版本。请核对所选目标及关联计划。',
+  preview_check_in:'每步 3 个问题。填完先核对，确认后再保存。',
+  propose_goal:'写下想做的事，选一个目标类型。可以先存为草案，确认目标后再安排训练。',preview_goal_change:'更改目标会保留版本。请核对所选目标及关联计划。',
   preview_plan:'选择已确认的目标，填写开始日期、每周总时长和各天可用时间。草案与正式课表分开保存。',preview_plan_blocks:'多周安排是阶段预测。只有首周课表可以确认，后续每周复核。',
   preview_plan_execution:'活动匹配仅供参考。请逐项核对实际完成情况，主观反馈由你填写。',preview_sport_calibration:'使用已完成的测试结果，注明测试方法和日期。',
   run_sync_now:'确认后会尝试执行本机所有已启用的设备同步策略。带 GPS 的佳明跑步入库后会自动加入地图。',
-  preview_training_memory:'“手动训练”会新增一次运动。如果设备已经记录了本次训练，选“身体状态”写下练后感受即可。',
   query_device_source:'仅连接已授权的本机桥接。查询会将这段时间的记录去重后保存，最长 31 天。',
   get_sync_status:'检查已连接来源、后台同步策略和最近一次运行结果。',render_periodic_training_poster:'生成 PNG 海报需要 macOS 和 Swift。其他系统可查看「阶段训练总结」。分享前请核对个人信息。',
   assess_return_to_training:'供训练复盘参考，不能用作诊断或医疗许可。',preview_fueling_plan:'请只填写自己已经验证的补给条件。',get_weekly_report:'留空按档案中的今天计算。计划执行结果以已核对的课次为准。'
@@ -138,13 +137,16 @@ const words={...window.trainingValues,completed:'已完成',pending:'待处理',
   draft:'草案',missing:'暂无记录',active:'生效中',none:'未设置',metric:'公制',ready:'就绪',unavailable:'暂不可用',
   'garmin-cn':'佳明中国区','garmin-global':'佳明国际区',coros:'高驰',suggested:'有同日候选',suggested_moved:'有相邻日候选',
   ambiguous:'候选有歧义',no_activity:'没有候选活动',activity_and_user_report:'活动记录与自述',user_report_only:'本人自述',
-  'safety override':'以安全规则为先',not_verified:'尚未核验',setup_required:'需配置',same_day:'同一天',
+  'limited data':'可用数据有限','user-approved adaptation':'基于你确认过的反馈','safety override':'以安全规则为先',not_verified:'尚未核验',setup_required:'需配置',same_day:'同一天',
   'title uses the user\'s original idea':'标题沿用目标想法', 'priority defaults to 3 of 5 until the user changes it':'未填写优先级，暂用 3 / 5',
   'daily check-in':'当天签到','training activities':'训练记录','comparable training-load scores unavailable':'可比的训练负荷',
   'heart-rate drift':'心率漂移','prior three-week load baseline':'此前 3 周负荷基线','resting heart rate baseline':'静息心率基线',
   'HRV baseline':'HRV 基线','sleep baseline':'睡眠基线','body battery baseline':'身体电量基线','body weight':'体重',
   'objective daily summary':'设备当日摘要','sleep duration':'睡眠时长','no activities in period':'本周期内没有活动',
   'plan completion not calculated without session mapping':'未关联计划课次，暂不计算完成率',
+  'illness signal or high pain score':'你记录了身体不适，或疼痛评分较高。',
+  'subjective recovery signal is elevated':'你记录的疼痛、疲劳或肌肉酸痛评分较高。',
+  'resting heart rate is elevated versus baseline':'静息心率高于近期基线。',
   'Complete a check-in before relying on readiness guidance.':'请先完成今日签到，当前准备度未知。',
   'Do not perform intense training today.':'今天暂停高强度训练。','Reduce intensity and reassess during the session.':'降低强度，观察训练中的感受。',
   'Seek appropriate healthcare professional guidance if symptoms are concerning or persistent.':'如有明显不适或症状持续，请寻求专业医护人员的帮助。',
@@ -366,10 +368,24 @@ function progress(out,sports){
     if(s.data_gaps.length)b.append(n('p','muted',s.data_gaps.map(v=>val(v)).join('。')));
   }
 }
-function decisionChoices(out,r,go){
-  const plans=r.planned_session_actions;
+const decisionLabel={usual:'维持平时的安排',easy:'减量或放轻松',pause:'暂停训练'};
+function decisionChoices(out,r,go,choose){
+  const unknown=r.risk_level==='unknown',plans=r.planned_session_actions||{};
+  const suggestion=unknown?'还不确定今天的状态':'今天建议'+(decisionLabel[r.recommended_option]||val(r.recommended_option));
+  const b=brief(out,suggestion,(r.safety_actions||[]).map(x=>val(x)).join(' '));
+  b.classList.add('wb-recommend');
+  if(r.risk_level!=='low')b.classList.add('wb-caution');
+  if(r.risk_reasons?.length)b.append(n('p','',r.risk_reasons.map(v=>val(v)).join(' · ')));
+  if(unknown||r.data_gaps?.includes('daily check-in'))rowActions(b,go('preview_check_in',{},'先记下今天的体感'));
+  else b.append(n('small','',join([r.day,val(r.recommendation_basis)])));
+  if(r.current_decision_id)out.append(n('p','warning','你已记录过今天的选择。再次确认后会更新记录，保留历史版本。'));
+  out.append(n('h3','','你想怎么安排？'),n('p','muted','选择后还会请你核对。只记录今天的选择，不会自动改课。'));
   for(const o of r.options){
-    const b=brief(out,val(o.id),val(o.description));
+    const b=n('div','wb-option');
+    const option=btn('',()=>choose(o.id),'wb-choice');
+    const copy=n('span');
+    copy.append(n('b','',decisionLabel[o.id]||val(o.id)),n('small','',val(o.description)));
+    option.append(copy,n('span','wb-arrow','›'));b.append(option);out.append(b);
     for(const s of plans[o.id]||[]){
       const line=n('div','wb-course');
       line.append(n('span','',join([activity(s),val(s.action)])));
@@ -471,7 +487,6 @@ function showSummary(out,id,r,args,go,resume,zone){
     rowActions(out,go('preview_check_in'));
   }
   if(r.recommended_option)brief(out,r.day+' · 建议'+val(r.recommended_option),'记录今天的选择不会改写原有课表。');
-  if(id==='preview_training_decision'&&r.planned_sessions?.length)decisionChoices(out,r,go);
   if(Array.isArray(r.decisions)){
     for(const d of r.decisions.filter(d=>d.is_current)){
       const b=brief(out,join([d.day,val(d.selected_option)]),d.feedback?'已记录反馈':'待补反馈');
@@ -506,37 +521,135 @@ function showSummary(out,id,r,args,go,resume,zone){
   if(Array.isArray(r.data_gaps)&&r.data_gaps.length)out.append(n('p','note','数据缺口 · '+r.data_gaps.map(v=>val(v)).join('、')));
 }
 
+function reviewEntry(out,response,zone){
+  const preview=response.preview,args=response.arguments;
+  if(response.name==='confirm_training_decision'){
+    const choice=args.selected_option;
+    const picked=preview.options.find(o=>o.id===choice);
+    const box=brief(out,preview.day+' · '+(decisionLabel[choice]||val(choice)),val(picked.description));
+    for(const action of preview.safety_actions||[])box.append(n('p','',val(action)));
+    out.append(n('p','muted',preview.current_decision_id?'将更新今日选择，保留历史记录。原课表不变。':'仅记录今天的选择，原课表不变。'));
+  }else{
+    const check=preview.check_in;
+    const {occurred_at,context,...scores}=check||{};
+    const fields=check?{...scores,...context}:preview.fields;
+    const b=brief(out,check?'体感签到':val(preview.kind),calendarStamp(occurred_at||preview.occurred_at,zone)+' · '+zone);
+    const visible=Object.entries(fields).filter(([k,v])=>k!=='origin'&&v!=null)
+      .map(([k,v])=>k==='distance_m'&&Number.isFinite(v)?
+        ['距离',Number((v/1000).toFixed(9))+' 公里（'+v+' 米）']:[k,v]);
+    b.append(report(Object.fromEntries(visible)));
+    if(preview.already_recorded)out.append(n('p','warning','已有相同记录，再次确认不会重复添加。'));
+    if(preview.kind==='activity')out.append(n('p','muted','只补记设备没有记录的运动，避免同一次训练计入两次。'));
+  }
+  collectDetails(out,'核对完整记录',preview);
+}
+
+function showReceipt(out,name,result,stamp,go){
+  const home=btn('回到今天',()=>route('today'));
+  if(name==='confirm_check_in'&&result.confirmed){
+    const report=result.updated_report;
+    brief(out,'体感签到已保存',(report?.safety?.actions||[]).map(x=>val(x)).join(' '));
+    rowActions(out,go('preview_training_decision',{},'看看今天怎么练'),go('get_recent_check_ins'),home);
+  }else if(name==='confirm_training_memory'&&(result.saved||result.already_recorded)){
+    brief(out,result.already_recorded?'已有这条记录，没有重复保存':val(result.kind)+'已保存',
+      result.kind==='body_status'?'身体笔记已记在对应日期。需要评估今天的状态时，请另做体感签到。':'');
+    if(result.kind==='activity'&&result.record_id){
+      rowActions(out,btn('查看这次训练',()=>route('analysis',result.record_id),'primary'),home);
+    }else if(result.kind==='body_status'){
+      rowActions(out,btn('回看当天身体数据',()=>route('health',stamp),'primary'),go('preview_check_in'),home);
+    }else rowActions(out,btn('查看档案与偏好',()=>route('profile')),home);
+  }else if(name==='confirm_training_decision'&&result.decision_id){
+    brief(out,'已记录 · '+(decisionLabel[result.selected_option]||val(result.selected_option)),'原课表没有改动。');
+    rowActions(out,home,go('list_training_decisions',{},'查看选择与反馈'));
+  }else return false;
+  collectDetails(out,'查看本次记录',result);
+  return true;
+}
+
+// A task opens its own page. Keep unrelated tools out of the form and retain
+// the catalog for search and discovery, including additions from newer engines.
+function assistant(root,tools,data){
+  const header=n('div','row head'),search=n('input','wb-search');
+  search.type='search';search.placeholder='查找签到、改课、补给…';search.setAttribute('aria-label','查找训练助手功能');
+  header.append(n('h1','','训练助手'),search);root.append(header);
+  const situations=n('section','wb-situations'),tasks=n('div','wb-tasks');
+  situations.append(n('h2','','现在想做什么？'),tasks);
+  const latest=data.activities[0];
+  function task(symbol,title,description,action){
+    const b=btn('',action,'wb-task'),copy=n('span'),glyph=n('span','wb-glyph');
+    glyph.innerHTML=icon(symbol);
+    copy.append(n('b','',title),n('small','',description));
+    b.append(glyph,copy,n('span','wb-arrow','›'));tasks.append(b);
+  }
+  if(tools.has('preview_training_decision')){
+    task('wave','今天怎么练？',data.today.check_in?'结合体感和课表看看今天的选项':'看看今天的安排，再补充体感',()=>openTool('preview_training_decision'));
+  }
+  if(tools.has('preview_check_in')){
+    task('heart','记一下今天的状态',data.today.check_in?'今天已签到，可以补充新情况':'记录疲劳、疼痛和训练意愿',()=>openTool('preview_check_in'));
+  }
+  if(tools.has('preview_training_memory')){
+    task('running','补记一次运动','没戴设备？填项目和时长或距离',()=>openTool('preview_training_memory',{kind:'activity'}));
+  }
+  if(latest)task('load','复盘最近一次训练',join([latest.date,latest.sport_label,minutes(latest.duration_min)]),()=>route('analysis',latest.id));
+  else task('refresh','从设备导入训练','选择手表或文件，查看接入方法',()=>Journey.connect());
+  if(tools.has('list_goals'))task('star','安排一周训练','从目标开始，按可用时间排课',()=>route('progress'));
+  if(tools.has('get_weekly_report'))task('moon','这一周练得怎么样？','看最近七天的训练和恢复',()=>openTool('get_weekly_report'));
+  const directory=n('details','wb-index'),title=n('summary','','浏览全部功能'),groups=n('div','wb-groups');
+  directory.append(title,groups);
+  const results=n('section','wb-results');results.hidden=true;
+  root.append(situations,directory,results);
+  const entries=[];
+  const groupsByName={...sections};
+  const extra=[...tools.keys()].filter(id=>!titles[id]&&!id.startsWith('confirm_'));
+  if(extra.length)groupsByName['其他功能']=Object.fromEntries(extra.map(id=>[id,id]));
+  const keywords={
+    preview_check_in:'今天 身体 感受 疲劳 打卡 状态',
+    preview_training_decision:'今天怎么练 该不该练 训练建议',
+    preview_training_memory:'运动 手动 录入 补记 体感 练后 记录',
+    list_goals:'目标 计划',preview_plan:'安排 课表 一周',preview_plan_adjustment:'改课 调课 换课',
+    get_weekly_report:'周复盘 七天 一周',get_training_load_context:'ACWR'
+  };
+  function item(id,label){
+    const b=btn(label,()=>openTool(id),'wb-item');
+    b.dataset.tool=id;b.append(n('span','','›'));return b;
+  }
+  for(const [name,group] of Object.entries(groupsByName)){
+    const list=n('div','wb-menu');
+    for(const [id,label] of Object.entries(group)){
+      if(!tools.has(id)||Object.hasOwn(confirmations,id))continue;
+      list.append(item(id,label));
+      entries.push({id,label,text:[label,name,id,keywords[id]].join(' ').toLowerCase()});
+    }
+    if(!list.children.length)continue;
+    const d=n('details','wb-group');d.append(n('summary','',name),list);groups.append(d);
+  }
+  function filter(){
+    const key=search.value.trim().toLowerCase(),terms=key.split(/\s+/);
+    results.hidden=!key;directory.hidden=situations.hidden=Boolean(key);
+    results.replaceChildren();if(!key)return;
+    const hits=entries.filter(e=>terms.every(t=>e.text.includes(t)));
+    const list=n('div','wb-menu');
+    for(const entry of hits)list.append(item(entry.id,entry.label));
+    results.append(n('h2','',hits.length?'找到 '+hits.length+' 项':'没找到相关功能'),list);
+    if(!hits.length)results.append(n('p','muted','可以换个关键词，或浏览全部功能。'));
+    results.append(btn('清空搜索',()=>{search.value='';filter();search.focus()},'link'));
+  }
+  search.oninput=filter;
+  search.onkeydown=e=>{
+    if(e.key==='Enter'&&!e.isComposing&&results.querySelectorAll('button[data-tool]').length===1)results.querySelector('button[data-tool]').click();
+  };
+}
+
 window.renderWorkbench=(catalog,data,api,initial,refreshData,prefill={})=>{
   const main=document.getElementById('main');
   const tools=new Map(catalog.map(t=>[t.name,t]));
-  const extra=catalog.filter(t=>!titles[t.name]);
-  if(extra.length)sections['其他功能']=Object.fromEntries(extra.map(t=>[t.name,t.name]));
   const root=n('div','wb');
   main.replaceChildren(root);
-  const head=n('div','row head'),left=n('div','title');
-  left.append(n('h1','','全部功能'),n('span','',catalog.length+' 项本机工具 · 写入前由你确认'));
-  const search=n('input','wb-search');search.type='search';search.placeholder='搜索签到、补给、海报…';search.setAttribute('aria-label','搜索训练功能');
-  head.append(left,search);root.append(head);
-  const panel=n('div','wb-panel'),nav=n('div','wb-tabs'),menu=n('div','wb-menu'),right=n('div','panel wb-stage');
-  root.append(nav,panel);panel.append(menu,right);
-  let active=initial||'preview_check_in',group=Object.keys(sections).find(k=>sections[k][active])||Object.keys(sections)[0],epoch=0;
-  function list(){
-    const query=search.value.trim().toLowerCase();nav.replaceChildren();menu.replaceChildren();
-    for(const [key,items] of Object.entries(sections)){
-      const tab=btn(key,()=>{group=key;search.value='';open(Object.keys(items)[0])},'wb-tab');
-      tab.setAttribute('aria-pressed',String(!query&&key===group));nav.append(tab);
-      if(!query&&group!==key)continue;
-      for(const [id,title] of Object.entries(items)){
-        if(!tools.has(id)||query&&!(title+key+id).toLowerCase().includes(query))continue;
-        const choice=btn(title,()=>{group=key;open(id)},'wb-item');
-        choice.dataset.tool=id;choice.setAttribute('aria-pressed',String(active===id));
-        choice.append(n('span','',tools.get(id).annotations.readOnlyHint?'›':'核对'));
-        menu.append(choice);
-      }
-    }
-    if(!menu.children.length)menu.append(n('p','muted','没有匹配项，请换个关键词。'));
-  }
-  search.oninput=list;
+  if(!initial){assistant(root,tools,data);return}
+  root.classList.add('wb-focus');
+  root.append(btn('‹ 训练助手',()=>route('tools'),'link wb-back'));
+  const right=n('section','panel wb-stage');
+  root.append(right);
   const call=body=>api('workbench',body);
   const lookup=async (name,args={})=>(await call({name,arguments:args})).result;
   async function choices(spec){
@@ -572,23 +685,27 @@ window.renderWorkbench=(catalog,data,api,initial,refreshData,prefill={})=>{
     }
     return context;
   }
-  const go=(id,args={},caption=titles[id])=>btn(caption,()=>{search.value='';open(id,args);right.scrollIntoView({block:'start'})});
+  const go=(id,args={},caption=titles[id])=>btn(caption,()=>openTool(id,args));
   function showContext(id,host,context){
     if(id==='propose_goal')rowActions(host,go('list_open_planning_drafts',{},'继续已有草案'),go('list_goals',{},'查看已有目标'));
     const {choices,prefs,notes,planRows}=context;
-    if(prefs){
-      const b=brief(host,'已保存的排课偏好',Object.keys(prefs).length?'本次填写的安排优先于历史偏好。':'暂无已保存的结构化偏好。');
-      if(Object.keys(prefs).length)b.append(report(prefs));
-      const items=(notes?.items||notes?.memories||[]).filter(m=>m.kind==='preference'||m.type==='preference');
-      if(items.length)collectDetails(b,'近 90 天偏好笔记 · 仅供核对',items);
-      rowActions(b,go('preview_training_preferences',{},'编辑偏好'),go('list_training_memory',{},'训练笔记'));
-    }
     if(['preview_plan','preview_plan_blocks','preview_goal_change'].includes(id)&&choices.goal_id?.length===0){
       const b=brief(host,'请先确认一个目标','确认后即可直接选择目标，不需要抄写编号。');
       rowActions(b,go('propose_goal'),go('list_open_planning_drafts'));
+      return;
     }
     if(planRows?.length===0&&id!=='list_training_plans'){
       const b=brief(host,'尚未确认训练课表','批准课表后，就能选择对应的课次。');rowActions(b,go('preview_plan'),go('list_open_planning_drafts'));
+    }
+    if(prefs&&planRows?.length!==0){
+      const items=(notes?.items||notes?.memories||[]).filter(m=>m.kind==='preference'||m.type==='preference');
+      const b=n('details','wb-more');
+      const saved=Object.keys(prefs).length;
+      b.append(n('summary','',saved?'查看已保存的排课偏好':'查看或设置排课偏好'));
+      if(saved)b.append(report(prefs));
+      if(items.length)collectDetails(b,'近 90 天偏好笔记 · 仅供核对',items);
+      rowActions(b,go('preview_training_preferences',{},'编辑偏好'),go('list_training_memory',{},'训练笔记'));
+      host.append(b);
     }
     if(id==='list_training_plans'&&planRows?.length){
       const d=n('details','wb-more'),body=n('div','wb-block');
@@ -603,22 +720,23 @@ window.renderWorkbench=(catalog,data,api,initial,refreshData,prefill={})=>{
     }
   }
   async function open(id,seed={}){
-    const spec=tools.get(id),ticket=++epoch;
-    group=Object.keys(sections).find(k=>sections[k][id])||group;
-    active=id;list();right.replaceChildren();
-    if(!spec||confirmations[id]){
+    const spec=tools.get(id);
+    if(!spec||confirmations[id]||id.startsWith('confirm_')){
       right.append(n('p','note','请从对应的预览进入确认。'));return;
     }
     const readOnly=spec.annotations.readOnlyHint;
-    const intro=n('div','row');
-    intro.append(n('h2','',titles[id]||id),n('small','',readOnly?'本机查看':'先核对，再执行'));
+    const decision=id==='preview_training_decision',checkIn=id==='preview_check_in',memory=id==='preview_training_memory';
+    const intro=n('div','row wb-title'),heading=n('h1','',decision?'今天怎么练？':checkIn?'今天身体感觉如何？':titles[id]||id);
+    intro.append(heading);
+    if(checkIn)intro.append(go('preview_training_memory',{kind:'body_status'},'只记一条感受'));
     right.append(intro);
-    if(help[id])right.append(n('p','note',help[id]));
+    const hint=n('p','note',help[id]);
+    if(help[id])right.append(hint);
     if(id.includes('running_form'))right.append(n('p','note','视频请先用本机命令 athlete-growth running-form-stage 暂存。分析使用本机的任务编号，完成后清理暂存原片。'));
     const form=n('form','wb-form'),message=n('p','danger'),out=n('div','wb-out'),contextHost=n('div','wb-context');
     message.setAttribute('role','alert');out.setAttribute('aria-live','polite');
     right.append(contextHost,form,message,out);
-    const valid=()=>epoch===ticket&&root.isConnected;
+    const valid=()=>root.isConnected;
     let context={choices:{}};
     try{context=await choices(spec)}catch{message.textContent='部分本机资料未能读取，请核对后重试。'}
     if(!valid())return;
@@ -632,12 +750,34 @@ window.renderWorkbench=(catalog,data,api,initial,refreshData,prefill={})=>{
       }
       brief(contextHost,'将同步的来源',context.sources.join('、'));
     }
+    const required=spec.inputSchema.required||[];
+    if(required.includes('goal_id')&&context.choices.goal_id?.length===0||
+       required.includes('plan_id')&&context.planRows?.length===0)return;
     const fields=trainingFields(spec,{...data,...context},seed);
-    const submit=n('button','primary',readOnly?id.startsWith('preview_')?'查看预览':'查看结果':'核对操作');
-    submit.type='submit';form.append(fields.element,submit);
+    const entry=checkIn||memory;
+    const submit=n('button','primary',entry?'下一步，核对记录':readOnly?id.startsWith('preview_')?'查看预览':'查看结果':'核对操作');
+    submit.type='submit';form.noValidate=true;form.append(fields.element,submit);
+    fields.stepper?.bind(submit);
+    if(memory){
+      const kind=fields.element.querySelector('[name="kind"]');
+      const update=()=>heading.textContent=({activity:'补记一次运动',body_status:'记下身体感受',goal_note:'记下目标想法',preference:'记录训练偏好'})[kind.value]||'新增训练笔记';
+      kind.addEventListener('change',update);update();
+    }
+    if(decision)form.hidden=true;
+    function reviewing(on){
+      if(!entry)return;
+      form.hidden=on;intro.hidden=on;hint.hidden=on;
+    }
     function clear(){message.textContent='';out.replaceChildren()}
     form.oninput=clear;
-    form.onsubmit=e=>{e.preventDefault();clear();try{send({name:id,arguments:fields.read()})}catch(err){message.textContent=err.message}};
+    form.onsubmit=e=>{
+      e.preventDefault();if(form.hidden||submit.disabled)return;
+      clear();
+      try{
+        if(fields.stepper?.advance())return;
+        send({name:id,arguments:fields.read()});
+      }catch(err){message.textContent=err.message}
+    };
     const resume=d=>send({resume:{draft_id:d.proposal_id||d.preview_id,revision:d.revision}});
     async function send(body,automatic=false){
       const action=body.name||out.dataset.pending;
@@ -647,11 +787,36 @@ window.renderWorkbench=(catalog,data,api,initial,refreshData,prefill={})=>{
       let response;
       try{
         response=await call(body);
+        // Preparing a ticket never commits. For ordinary notes the server has
+        // already returned the exact fields. Show them once before consent.
+        if(entry&&valid()&&body.name===id&&response.next?.name===id.replace('preview_','confirm_')){
+          response=await call(response.next);
+        }
         if(body.token)await refreshData();
         if(!valid())return;
         clear();out.dataset.pending=response.name;
         const a=body.arguments||{},r=response.result;
-        if(response.pending){
+        if(response.pending&&(entry||decision)){
+          reviewing(true);
+          out.append(n('h2','','核对一下，确认后才保存'));
+          reviewEntry(out,response,data.timezone);
+          const confirm=btn(decision?'确认记录选择':'确认保存',()=>send({token:response.token,consent:true}),'primary');
+          confirm.id='wbConfirm';
+          const edit=btn(decision?'重新选择':'返回修改',()=>{
+            clear();
+            if(decision){send({name:id,arguments:{}},true);return}
+            reviewing(false);right.scrollIntoView({block:'start'});
+          });
+          const controls=n('div','buttons');controls.append(edit,confirm);out.append(controls);
+        }else if(decision&&response.next?.name==='confirm_training_decision'&&!r.blocked){
+          decisionChoices(out,r,go,selected_option=>send({
+            name:response.next.name,arguments:{...response.next.arguments,selected_option}
+          }));
+          collectDetails(out,'查看完整依据和缺失数据',r);
+        }else if(body.token&&(entry||decision)&&showReceipt(out,response.name,r,
+            form.querySelector('[name="occurred_at"]')?.value?.slice(0,10),go)){
+          reviewing(true);
+        }else if(response.pending){
           const header=n('h3','warning','请核对这次操作 · 尚未执行');
           out.append(header,n('p','note',titles[action]+'，确认仅本次有效。取消或更改后需要重新预览。'));
           if(response.preview){
@@ -659,9 +824,9 @@ window.renderWorkbench=(catalog,data,api,initial,refreshData,prefill={})=>{
             out.append(report(response.preview,0,true));
           }
           const args=Object.entries(response.arguments||{}).filter(([k])=>!isMeta(k));
-          if(args.length)out.append(n('h3','','本次填写'),report(Object.fromEntries(args),0,true));
+          if(args.length&&!response.preview?.fields)out.append(n('h3','','本次填写'),report(Object.fromEntries(args),0,true));
           const refs=Object.entries(response.arguments||{}).filter(([k])=>isMeta(k));
-          if(refs.length)collectDetails(out,'记录编号与预览校验',Object.fromEntries(refs),true);
+          if(refs.length)collectDetails(out,'记录编号与预览校验',Object.fromEntries(refs));
           const controls=n('div','buttons');
           const isDraft=action==='propose_goal'||action==='preview_goal_change'||action.startsWith('preview_plan')&&!action.endsWith('execution');
           const confirm=btn(isDraft?'确认保存草案':'确认执行',()=>send({token:response.token,consent:true}),'primary');
@@ -671,14 +836,6 @@ window.renderWorkbench=(catalog,data,api,initial,refreshData,prefill={})=>{
           const heading=r.blocked?'暂不可执行':r.missing_fields?.length?'草案待补充':
             body.token?'执行结果 · '+titles[response.name]:response.next?'请核对预览':'查看结果';
           out.append(n('h3','accent',heading));
-          if(response.name==='confirm_training_memory'&&(r.saved||r.already_recorded)){
-            if(r.kind==='activity'&&r.record_id){
-              rowActions(out,btn('查看这次训练',()=>route('analysis',r.record_id),'primary'));
-            }else if(r.kind==='body_status'){
-              const stamp=form.querySelector('[name="occurred_at"]')?.value?.slice(0,10);
-              rowActions(out,btn('回看当天身体数据',()=>route('health',stamp),'primary'));
-            }else rowActions(out,btn('查看档案与偏好',()=>route('profile')));
-          }
           if(response.image){
             const img=n('img','wb-image');img.alt=titles[response.name];img.src='data:image/png;base64,'+response.image;
             const link=n('a','','保存到本机');link.href=img.src;link.download='Trimate.png';out.append(img,link);
@@ -686,19 +843,10 @@ window.renderWorkbench=(catalog,data,api,initial,refreshData,prefill={})=>{
           const before=out.children.length;
           showSummary(out,response.name,r,a,go,resume,data.timezone);
           if(out.children.length===before)out.append(report(r));
-          else collectDetails(out,'完整记录与计算依据',r,Boolean(response.next||r.blocked||r.risk||r.safety||r.data_gaps?.length||r.strategy||r.plan?.carbohydrate_g_per_hour));
+          else collectDetails(out,'完整记录与计算依据',r,Boolean(r.blocked||r.strategy||r.plan?.carbohydrate_g_per_hour));
           if(response.next){
             const next=response.next;
-            let opt;
-            if(next.name==='confirm_training_decision'){
-              opt=n('select','');opt.setAttribute('aria-label','选择训练决策');opt.add(new Option('请主动选择',''));
-              for(const o of r.options||[])opt.add(new Option(val(o.id)+' · '+val(o.description),o.id));
-              out.append(opt);
-            }
-            const button=btn('核对并继续 · '+titles[next.name],()=>{
-              if(opt&&!opt.value){message.textContent='请先选择一项决策。';opt.focus();return}
-              send({name:next.name,arguments:{...next.arguments,...(opt?{selected_option:opt.value}:{})}});
-            },'primary');
+            const button=btn('核对并继续 · '+titles[next.name],()=>send(next),'primary');
             button.id='wbNext';out.append(button);
           }
           if(id==='propose_goal'&&body.token&&r.proposal_id){
@@ -713,22 +861,26 @@ window.renderWorkbench=(catalog,data,api,initial,refreshData,prefill={})=>{
           const hint=response&&body.token?'操作已返回，请回查记录，勿重复提交。':
             body.token?' 请先回查记录，系统不会自动重试。':'';
           message.textContent=err.message+hint;
+          if(body.token&&(entry||decision)){
+            rowActions(out,go(checkIn?'get_recent_check_ins':decision?'list_training_decisions':'list_training_memory',{},'先查看已有记录'),
+              btn('回到今天',()=>route('today')));
+          }else if(decision)rowActions(out,btn('重新查看',()=>send({name:id,arguments:{}},true)));
           if(id==='propose_goal'&&form.hidden||body.resume||action?.startsWith('confirm_')&&['confirm_goal','confirm_goal_change','confirm_plan'].includes(action)){
             rowActions(out,go('list_open_planning_drafts'));
           }
         }
       }finally{form.inert=false;submit.disabled=false}
     }
-    const required=spec.inputSchema.required||[];
-    const direct=readOnly && /^(get_|list_|review_|analyze_session|compare_plan_actual)/.test(id);
+    const direct=readOnly && (decision||/^(get_|list_|review_|analyze_session|compare_plan_actual)/.test(id));
     if(direct&&required.every(k=>seed[k]!=null)){
       try{
         const args=fields.read();
         if(valid())await send({name:id,arguments:args},true);
         submit.textContent='重新查看';
+        if(!message.textContent&&!Object.keys(spec.inputSchema.properties).length)form.hidden=true;
       }catch(err){message.textContent=err.message}
     }
   }
-  open(active,prefill||{});
+  open(initial,prefill||{});
 };
 })();

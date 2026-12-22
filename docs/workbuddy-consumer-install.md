@@ -2,7 +2,7 @@
 
 ## 唯一交付文件
 
-给朋友发送 [Trimate 仓库链接](https://github.com/haoqizhu1998/Trimate-Engine) 即可。按[安装说明](../INSTALL.md)下载 V1.20.1，完整解压后，macOS 双击 `install/macOS/打开Trimate.command`，Windows 双击 `install/Windows/Open-Trimate.cmd`。只用网页无需配置桌面 AI。
+给朋友发送 [Trimate 仓库链接](https://github.com/haoqizhu1998/Trimate-Engine) 即可。按[安装说明](../INSTALL.md)下载 V1.21.0，完整解压后，macOS 双击 `install/macOS/打开Trimate.command`，Windows 双击 `install/Windows/Open-Trimate.cmd`。只用网页无需配置桌面 AI。
 
 朋友把 ZIP 作为附件发送到支持本机文件与命令的 DeepSeek Harness、WorkBuddy 或 GPT/Codex 本地对话，再说“开始使用 Trimate”。`00-请AI先读.md` 是 AI 入口；`product/` 包含常驻 Agent、17 个场景 Skill 和能力清单。AI 先运行本机自动安装入口：复用或建立默认空档案，配置 MCP；Harness / WorkBuddy 还会获得专用工作区、常驻指令和原生 Skill，随后核验工具是否真的加载。压缩包没有个人数据或设备凭据，不能仅凭附件声称已连接佳明、高驰或开启自动同步。
 
@@ -15,17 +15,17 @@ WorkBuddy [任务对话文档](https://www.workbuddy.cn/docs/workbuddy/Conversat
 ```bash
 uv build --wheel --out-dir dist/wheels
 .venv/bin/python scripts/build_consumer_release.py \
-  --wheel dist/wheels/athlete_growth-0.21.1-py3-none-any.whl
+  --wheel dist/wheels/athlete_growth-0.22.0-py3-none-any.whl
 ```
 
-构建器只读取产品 wheel、Agent/Skill 定义与公开安装文件，不读取用户私有目录。内部引擎版本由 `pyproject.toml` 管理，当前是 `0.21.1`；对外 ZIP 的版本是 `1.20.1`。自动入口的配置保护和 ZIP 内容已通过本地测试；Mac/Windows 朋友实机和 WorkBuddy 客户端端到端安装仍待验证。
+构建器只读取产品 wheel、Agent/Skill 定义与公开安装文件，不读取用户私有目录。内部引擎版本由 `pyproject.toml` 管理，当前是 `0.22.0`；对外 ZIP 的版本是 `1.21.0`。自动入口的配置保护和 ZIP 内容已通过本地测试；Mac/Windows 朋友实机和 WorkBuddy 客户端端到端安装仍待验证。
 
 可在 macOS 用临时用户目录运行发布包验收：
 
 ```bash
-.venv/bin/python scripts/smoke_host_install.py dist/consumer/Trimate-V1.20.1.zip
+.venv/bin/python scripts/smoke_host_install.py dist/consumer/Trimate-V1.21.0.zip
 ```
 
 该检查使用隔离的应用、数据和宿主配置目录，不修改 `HOME`。它解压 ZIP、实际安装及再次安装引擎，验证两个宿主的配置保留和打包后 MCP 的握手；需要联网下载公开依赖。它不能替代 Windows、真实客户端和设备账号验收。工作区与命令见 [宿主安装](../experience/docs/host-installation.md)。
 
-安装桌面 AI 连接后，调用 `get_runtime_status` 或运行 `athlete-growth runtime-status` 核对 V1.20.1。预期为引擎 0.21.1、Agent 1.20.1、能力契约 1.27、71 个工具。实际宿主加载和设备授权仍需分别验证。
+安装桌面 AI 连接后，调用 `get_runtime_status` 或运行 `athlete-growth runtime-status` 核对 V1.21.0。预期为引擎 0.22.0、Agent 1.21.0、能力契约 1.27、71 个工具。实际宿主加载和设备授权仍需分别验证。
