@@ -26,6 +26,7 @@ _DRAFTS = {
     "preview_plan_update": "confirm_plan",
 }
 _HASHED = {
+    "preview_season",
     "preview_sport_calibration", "preview_training_memory", "preview_training_preferences",
     "preview_plan_execution", "preview_check_in", "preview_training_decision",
 }

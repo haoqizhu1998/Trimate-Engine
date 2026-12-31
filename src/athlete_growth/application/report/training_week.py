@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from athlete_growth.application.activity_links import resolve_activity_ids
 from athlete_growth.application.performance.activity_evidence import ActivityEvidence
 from athlete_growth.application.performance.session_analysis import evaluate_execution
 from athlete_growth.domain.records import CanonicalRecord
@@ -87,10 +88,12 @@ def summarize_training_week(
         confirmed_count = sum(
             str(session.get("session_id")) in confirmations for session in due
         )
-        linked_ids = {
-            str(entry.data["activity_id"])
-            for entry in confirmations.values() if entry.data.get("activity_id")
-        }
+        linked_ids = set(resolve_activity_ids(
+            records, athlete_id,
+            (str(entry.data["activity_id"]) for entry in confirmations.values()
+             if entry.data.get("activity_id")),
+            history,
+        ).values())
         for workout in workouts:
             workout["plan_link_status"] = (
                 "athlete_confirmed" if workout["activity_id"] in linked_ids

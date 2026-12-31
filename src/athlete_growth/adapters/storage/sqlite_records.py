@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+from athlete_growth.domain.activity_matching import START_TOLERANCE, project_activities
 from athlete_growth.domain.records import CanonicalRecord, EvidenceRef
 
 
@@ -114,6 +115,8 @@ class SQLiteRecordStore:
         kind: str,
         expected_record_id: str | None,
         replacement: CanonicalRecord,
+        *,
+        expected_projection: tuple[str, ...] | None = None,
     ) -> CanonicalRecord:
         """Compare and replace one profile-local projection without losing history."""
         if replacement.athlete_id != athlete_id or replacement.kind != kind:
@@ -123,6 +126,10 @@ class SQLiteRecordStore:
         connection = self._connect()
         try:
             connection.execute("BEGIN IMMEDIATE")
+            if expected_projection is not None and expected_projection != self.list_current_ids(
+                athlete_id, connection=connection,
+            ):
+                raise ValueError("season evidence changed")
             rows = connection.execute(
                 "SELECT record_id FROM canonical_records WHERE athlete_id = ? "
                 "AND kind = ? AND is_current = 1",
@@ -207,7 +214,19 @@ class SQLiteRecordStore:
                 "WHERE record_id = ? AND athlete_id = ? AND kind = ? AND is_current = 1",
                 (record_id, athlete_id, kind),
             ).fetchone()
-        return self._deserialize(row) if row is not None else None
+            if row is None:
+                return None
+            target = self._deserialize(row)
+            if kind != "activity" or len(target.evidence) != 1 or target.quality_flags:
+                return target
+            # Fetch only owned neighbors that could affect this one source's
+            # membership. Two tolerances include any conflicting third watch.
+            at = target.occurred_at.astimezone(UTC)
+            group = self._list_records(
+                athlete_id, kind=kind, selected=None, start=at,
+                end=at + 2 * START_TOLERANCE, connection=connection,
+            )
+            return next((item for item in group if item.record_id == record_id), None)
 
     def list_current(
         self,
@@ -228,7 +247,7 @@ class SQLiteRecordStore:
         *,
         connection: sqlite3.Connection | None = None,
     ) -> tuple[str, ...]:
-        """Return the current projection identity using the caller's transaction."""
+        """Watermark all source versions, including secondary recordings for replay."""
 
         with self._borrow_connection(connection) as active_connection:
             rows = active_connection.execute(
@@ -281,6 +300,11 @@ class SQLiteRecordStore:
         # Offsets can put an instant on either adjacent calendar date. Keep the
         # indexed text range coarse and compare precisely before parsing JSON.
         lower, upper = _utc_bound(start), _utc_bound(end)
+        # A second recording can start just past midnight. Group before the lower
+        # cutoff, never using later evidence than the requested upper instant.
+        cutoff = lower
+        if lower and lower.date() > date.min and kind in (None, "activity"):
+            lower -= 2 * START_TOLERANCE
         if lower is not None and lower.date() > date.min:
             clauses.append("occurred_at >= ?")
             parameters.append((lower.date() - timedelta(days=1)).isoformat())
@@ -297,7 +321,11 @@ class SQLiteRecordStore:
                 if (lower is not None and stamp < lower) or (upper is not None and stamp > upper):
                     continue
                 records.append(self._deserialize(row, occurred_at=stamp))
-        # Normalize once per key instead of converting offsets on each comparison.
+        if kind in (None, "activity"):
+            return [
+                item for item in project_activities(records)
+                if cutoff is None or item.occurred_at.astimezone(UTC) >= cutoff
+            ]
         records.sort(key=lambda record: (record.occurred_at.astimezone(UTC), record.record_id))
         return records
 

@@ -1,0 +1,127 @@
+/* Endurance coach, scoped to the local desktop. */
+#tmSeason { --sc-active:#1a3a36; --sc-edge:#377567; overflow-wrap:anywhere; }
+#tmSeason :is(button,select,input,textarea,summary) { scroll-margin-block:80px; }
+#tmSeason :is(h1,[role=alert]):focus { outline:none; }
+#tmSeason button { white-space:normal; }
+#tmSeason[aria-busy=true] { opacity:.72; cursor:progress; }
+.sc-stack { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; min-width:0; align-content:start; }
+.sc-line,.sc-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; min-width:0; }
+.sc-line { justify-content:space-between; }
+.sc-line>p { flex:1 1 17em; min-width:0; }
+.sc-line>div { min-width:0; }
+.sc-end { justify-content:flex-end; }
+.sc-confirm { position:sticky; bottom:10px; z-index:3; background:#10232b; border:1px solid #34565d;
+  box-shadow:0 10px 26px #06101499; border-radius:14px; padding:10px 16px; }
+.sc-confirm::before { content:'仅预览 · 尚未保存'; color:var(--mint); margin-right:auto; font-size:13px; }
+.sc-guidance { border-left:2px solid #437d78; padding:6px 15px; background:#12252a; color:#c4d6db; font-size:13px; }
+.sc-guidance details { padding:3px 0 0; background:none; border:none; }
+.sc-guidance summary { color:#8fd9c9; }
+.sc-guidance details p { margin-top:5px; }
+.sc-title-note { display:flex; flex-wrap:wrap; gap:2px 14px; }
+.sc-title-note span,.sc-lesson small span { white-space:nowrap; }
+.sc-stack .sc-stack.notice { gap:6px; }
+.sc-stack .sc-stack.notice h3 { margin:0; }
+.sc-warnings { color:#ffdaab; background:#30271f; border:1px solid #654b36; padding:13px 18px; border-radius:13px; }
+.sc-warnings .outline { border-color:#886241; }
+.sc-diff { max-height:38vh; overflow:auto; }
+.sc-diff ol { margin-bottom:0; padding-left:21px; }
+.sc-diff li+li { margin-top:9px; }
+.sc-tag { display:inline-block; color:var(--mint); background:var(--sc-active); padding:3px 8px;
+  font-size:12px; font-weight:500; margin-left:8px; border-radius:7px; vertical-align:middle; }
+.sc-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:start; }
+.sc-stack h1+p { margin-top:5px; font-size:13px; }
+.sc-stack .notice>p+p,.sc-prose p+p,.sc-warnings p+p { margin-top:6px; }
+.sc-prose,.sc-preference { color:#c9d9df; font-size:13px; }
+.sc-preference { border-left:2px solid #487e78; padding:3px 14px; background:#172a32; border-radius:0 8px 8px 0; }
+.sc-parts { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin:13px 0; }
+.sc-parts span { border-top:2px solid #42615e; background:#101820; border-radius:5px; padding:8px; color:#adc5ce; font-size:12px; }
+.sc-parts b { display:block; font-size:14px; color:var(--fg); }
+.sc-race h3 { color:var(--mint); }
+.sc-race p { margin-top:5px; font-size:13px; }
+.sc-race+.sc-race,.sc-event { padding-top:16px; border-top:1px solid var(--border); }
+
+/* The height of each week is proportional only to scheduled minutes. */
+.sc-calendar { background:linear-gradient(145deg,#122930 0,#121e26 52%); }
+.sc-calendar h2 { font-size:21px; letter-spacing:.01em; }
+.sc-week-strip { position:relative; display:flex; gap:6px; width:100%; overflow:auto; scrollbar-width:thin; padding:4px 3px; }
+#tmSeason .sc-week-strip button { flex:1 0 28px; min-width:0; height:72px; display:flex; flex-direction:column;
+  justify-content:end; padding:3px 4px; border-radius:7px; color:#a2bbc1; font-size:12px; gap:4px; }
+.sc-week-strip i { display:block; width:85%; max-width:40px; background:#487976; border-radius:4px 4px 2px 2px; }
+#tmSeason button[aria-pressed=true] { background:var(--sc-active); color:var(--mint); border-color:var(--sc-edge); }
+#tmSeason .sc-week-strip button[aria-pressed=true] i { background:var(--mint); }
+#tmSeason .sc-week-strip button:hover i { background:#84decd; }
+.sc-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; }
+.sc-days button { display:flex; flex-direction:column; align-items:stretch; justify-content:start; gap:11px;
+  border:1px solid #263e48; background:#0d1920; min-width:0; padding:12px; text-align:left; color:var(--fg); }
+.sc-days button[aria-current=date] .sc-date { color:var(--mint); }
+.sc-days button:hover:not(:disabled) { border-color:#527885; }
+.sc-date { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px; color:#afc5cc; font-size:13px; }
+.sc-lesson { display:grid; justify-items:start; gap:5px; }
+.sc-lesson b { color:var(--fg); font-size:14px; }
+.sc-lesson svg { width:22px; height:22px; }
+.sc-running,.sc-instructions .accent { color:var(--mint); }
+.sc-cycling { color:var(--blue); }
+.sc-swimming { color:#c2a5fd; }
+.sc-moon { color:#8ca6b2; }
+.sc-wave { color:var(--amber); }
+.sc-instructions { white-space:pre-line; }
+.sc-instructions p+p { margin-top:6px; font-size:13px; }
+.sc-compare { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.sc-compare>div { padding:12px 15px; background:#0e1920; border-radius:10px; }
+.sc-compare p { margin-top:5px; }
+.sc-compare>div:nth-child(2) small { color:var(--mint); }
+
+/* Native fields are keyboard and date-picker accessible without a separate widget. */
+.sc-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:14px; }
+#tmSeason label { min-width:0; display:grid; gap:7px; font-size:13px; color:#bfd1d9; cursor:pointer; }
+#tmSeason :is(select,input:not([type=checkbox]),textarea) { width:100%; max-width:100%; color:var(--fg); font-size:14px; }
+#tmSeason input[type=date] { min-height:44px; -webkit-appearance:none; }
+#tmSeason input::placeholder { color:#90a8b3; }
+#tmSeason .sc-check { display:flex; gap:7px; align-items:center; min-height:38px; width:fit-content; }
+.sc-check input { width:16px; height:16px; margin:0; }
+.sc-actions .sc-check { padding:6px 10px; border-radius:9px; border:1px solid #304550; }
+#tmSeason .sc-check:has(:checked) { color:var(--mint); }
+.sc-actions .sc-check:has(:checked) { background:var(--sc-active); border-color:var(--sc-edge); }
+.sc-event h3 { color:var(--mint); }
+.sc-splits { margin-top:17px; }
+.sc-splits .sc-grid { margin-top:10px; grid-template-columns:repeat(5,minmax(0,1fr)); }
+#scSettings>.sc-end { padding:0 2px 10px; }
+
+@media(max-width:1060px){
+  .sc-days { gap:5px; }
+  .sc-days button { padding:9px; }
+  .sc-parts { grid-template-columns:repeat(auto-fit,minmax(84px,1fr)); }
+  .sc-pair { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:860px){
+  .sc-days { grid-template-columns:minmax(0,1fr); gap:5px; }
+  .sc-days button { display:grid; grid-template-columns:66px minmax(0,1fr); align-items:center; gap:0 11px; padding:9px 13px; }
+  .sc-date { grid-row:1 / span 8; gap:0; flex-direction:column; align-items:start; }
+  .sc-lesson { grid-column:2; grid-template-columns:24px minmax(0,1fr) auto; gap:7px; align-items:center; }
+  .sc-lesson small { text-align:right; }
+  .sc-lesson small:empty { display:none; }
+  .sc-days button>small { grid-column:2; }
+  .sc-splits .sc-grid { grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr)); }
+}
+@media(max-width:620px){
+  .tm-sub:has([data-section=season]) { flex-wrap:wrap; gap:3px; }
+  .tm-sub:has([data-section=season]) button { padding-inline:10px; font-size:13px; }
+  .sc-stack,.sc-pair { gap:12px; }
+  .sc-actions { gap:6px; }
+  .sc-actions button,.sc-line button { padding:9px 11px; font-size:13px; }
+  .sc-calendar h2 { font-size:18px; }
+  .sc-calendar .sc-line>p { font-size:13px; }
+  .sc-days button { grid-template-columns:47px minmax(0,1fr); gap:0 10px; padding:9px 10px; }
+  .sc-lesson { grid-template-columns:20px minmax(0,1fr); gap:1px 8px; }
+  .sc-lesson+.sc-lesson { margin-top:9px; }
+  .sc-lesson svg { width:18px; height:18px; }
+  .sc-lesson small { grid-column:2; text-align:left; }
+  .sc-days button>small { padding-left:28px; }
+  .sc-compare { grid-template-columns:minmax(0,1fr); gap:6px; }
+  .sc-compare>div { padding:9px 11px; }
+  .sc-compare p { font-size:13px; }
+  .sc-grid { grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:11px; }
+  #tmSeason :is(select,input:not([type=checkbox]),textarea) { font-size:16px; padding:10px 9px; }
+  .sc-confirm { padding:8px 10px; justify-content:space-evenly; }
+  .sc-confirm::before { display:none; }
+}

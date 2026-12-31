@@ -2,9 +2,9 @@
   "schema_version": 1,
   "agent": {
     "id": "athlete-training-partner",
-    "version": "1.21.0",
+    "version": "1.22.0",
     "source": "agent.md",
-    "minimum_capability_version": "1.27"
+    "minimum_capability_version": "1.28"
   },
   "skills": [
     {
@@ -183,7 +183,7 @@
     },
     {
       "id": "training-plan",
-      "version": "1.18.0",
+      "version": "1.19.0",
       "source": "skills/training-plan/SKILL.md",
       "required_tools": [
         "review_plan",
@@ -199,7 +199,12 @@
         "preview_plan_adjustment",
         "preview_plan_update",
         "confirm_plan",
-        "list_training_plans"
+        "list_training_plans",
+        "get_season",
+        "preview_season",
+        "confirm_season",
+        "get_sync_status",
+        "get_activity_segment_page"
       ],
       "availability": "active"
     },

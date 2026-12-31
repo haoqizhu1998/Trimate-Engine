@@ -1,10 +1,10 @@
 # Trimate 当前分工评审与 Skill / MCP 明细
 
-V1.21.0 随包引擎 0.22.0、Agent 1.21.0、能力契约 1.27；V1.19.0 的能力契约为 1.26，更新后需重载宿主。本清单依据当前源码生成，不代表每个宿主已重载、设备已连接或真实账号已验收。
+V1.22.0 随包引擎 0.23.0、Agent 1.22.0、能力契约 1.28；V1.19.0 的能力契约为 1.26，更新后需重载宿主。本清单依据当前源码生成，不代表每个宿主已重载、设备已连接或真实账号已验收。
 
 ## 结论与分工
 
-整体结构合理，已经具备“常驻 Agent 组织任务、Skill 定义服务方法、应用/领域引擎执行、MCP 提供调用接口、适配器连接数据”的分工。当前有 17 个 Skill、71 个 MCP 工具；49 个声明为业务只读，22 个会创建草案、写状态或启动执行。Skill 的 required_tools 全部存在，能力目录与实际工具集合一致，没有缺项或悬空名称。
+整体结构合理，已经具备“常驻 Agent 组织任务、Skill 定义服务方法、应用/领域引擎执行、MCP 提供调用接口、适配器连接数据”的分工。当前有 17 个 Skill、74 个 MCP 工具；51 个声明为业务只读，23 个会创建草案、写状态或启动执行。Skill 的 required_tools 全部存在，能力目录与实际工具集合一致，没有缺项或悬空名称。
 
 本轮已执行下述修正；验证使用合成档案，没有读取用户私有库。真实账号、手机和模型宿主对话仍需单独验收。
 
@@ -37,7 +37,7 @@ V1.21.0 随包引擎 0.22.0、Agent 1.21.0、能力契约 1.27；V1.19.0 的能�
 | [`athlete-onboarding`](../experience/skills/athlete-onboarding/SKILL.md) | 新手引导 / 0.2.0 | 检查档案、连接和数据质量，指引第一次使用。 | 引导可用；安装、设备登录和信任仍由本机流程完成。 |
 | [`endurance-athlete-assessment`](../experience/skills/endurance-athlete-assessment/SKILL.md) | 基础运动画像 / 0.4.0 | 渐进了解主项、基础水平、训练时间与目标；读取专项测试参考。 | 缺少独立的完整运动员画像快照保存工具。 |
 | [`athlete-goal-plan`](../experience/skills/athlete-goal-plan/SKILL.md) | 目标共创与计划衔接 / 0.8.0 | 把用户想法变成目标，管理新增、替换、删除，并衔接计划。 | 目标变更不自动批准新课表；后续排课组合 training-plan。 |
-| [`training-plan`](../experience/skills/training-plan/SKILL.md) | 训练计划制定与调整 / 1.18.0 | 依据目标、历史训练、时间、偏好和状态制定七天草案；支持双练、砖课及距离或时间目标。 | 2–12 周只提供重点与上限预测；完整专项多周逐日处方尚未实现。 |
+| [`training-plan`](../experience/skills/training-plan/SKILL.md) | 训练计划制定与调整 / 1.19.0 | 依据目标、历史训练、时间、偏好和状态制定七天草案；支持双练、砖课及距离或时间目标。 | 独立日历按周展示全周期展望和实际反馈，未来周仍需复核。 |
 | [`workout-feedback`](../experience/skills/workout-feedback/SKILL.md) | 单次与昨日训练分析 / 1.7.1 | 识别可观察课型，读取所有已存圈段，结合身体、目标、计划和环境解释。 | 高级指标、分项关联和精确环境对齐仍有缺口；不能从描述变化直接判因果。 |
 | [`athlete-daily-review`](../experience/skills/athlete-daily-review/SKILL.md) | 今日训练与身体复盘 / 0.5.0 | 按训练总结、身体状态、目标、详细数据、原因、未来建议组织日报。 | 今日怎么练需组合决策教练；日报不是自动完成的训练处方。 |
 | [`weekly-review`](../experience/skills/weekly-review/SKILL.md) | 周训练复盘 / 0.4.0 | 汇总逐活动执行、已确认课表完成状态和下周调整依据。 | 未确认的活动匹配不算完成；需组合计划 Skill 才能修改下一周。 |
@@ -52,9 +52,9 @@ V1.21.0 随包引擎 0.22.0、Agent 1.21.0、能力契约 1.27；V1.19.0 的能�
 | [`running-form-analysis`](../experience/skills/running-form-analysis/SKILL.md) | 跑姿视频分析 / 1.1.0 | 组织本机视频暂存、异步姿态分析、结果解释和证据帧查看。 | 需额外视觉环境与姿态模型；聊天附件不能直接充当已暂存任务。 |
 | [`training-memory`](../experience/skills/training-memory/SKILL.md) | 训练与状态记录 / 0.3.0 | 把用户明确提供的训练、身体、目标笔记、偏好转成可确认记录。 | 严格按预览确认保存；仅解释实际返回的重复疼痛和连续疲劳信号。 |
 
-## MCP 工具明细（71 个）
+## MCP 工具明细（74 个）
 
-这是一个 Trimate 本地 MCP 服务提供的 71 个工具，不是 71 个独立 MCP 服务。工具负责调用产品用例，训练算法并不因通过 MCP 暴露就归属于协议。
+这是一个 Trimate 本地 MCP 服务提供的 74 个工具，不是 74 个独立 MCP 服务。工具负责调用产品用例，训练算法并不因通过 MCP 暴露就归属于协议。
 
 “只读”指不改变正式业务状态，可能生成临时预览或海报。“写草案”会保存待确认内容，并不代表目标或计划已生效。工具名含 preview 不保证完全不写库，应看实际契约。表中参数只列必填项，完整可选项以运行工具 Schema 为准。
 
@@ -106,12 +106,15 @@ V1.21.0 随包引擎 0.22.0、Agent 1.21.0、能力契约 1.27；V1.19.0 的能�
 | `preview_goal_change` | 生成替换或删除目标的预览，显示受影响计划；保存预览草案。 | `action`、`goal_id`、`reason` | 写草案 |
 | `confirm_goal_change` | 执行用户确认的目标替换或删除，使相关计划待复核。 | `preview_id`、`revision` | 写入/执行；需用户相应授权 |
 
-### 训练计划与执行闭环（11 个）
+### 训练计划与执行闭环（14 个）
 
 | 工具 | 说明 | 必填参数 | 执行性质 |
 |---|---|---|---|
 | `list_training_plans` | 读取已保存计划及版本。 | 无；可有可选参数 | 只读/计算 |
 | `preview_plan` | 生成并保存七天计划预览；可接收双练、砖课、距离或时间目标。 | `goal_id`、`start_date` | 写草案 |
+| `get_season` | 按周查看日历、依据、赛事预算和当前版本。 | 无 | 只读 |
+| `preview_season` | 预览生成、修改、反馈、减量与撤销。 | `request` | 只读 |
+| `confirm_season` | 确认原请求和预览摘要，保存独立日历版本。 | `request`、`preview_hash` | 明确确认后写入 |
 | `preview_plan_blocks` | 生成 2–12 周重点预测；仅首个七天形成可确认计划草案。 | `goal_id`、`start_date`、`weeks` | 写草案 |
 | `review_plan` | 依据目标、期限、偏好和新活动复核已有计划，不修改计划。 | `plan_id` | 只读/计算 |
 | `preview_plan_update` | 依据当前证据和原约束生成下一版七天草案。 | `plan_id` | 写草案 |
@@ -191,7 +194,7 @@ V1.21.0 随包引擎 0.22.0、Agent 1.21.0、能力契约 1.27；V1.19.0 的能�
 - **新手引导**（`athlete-onboarding`）：`get_runtime_status`、`get_device_connection_status`、`get_capability_catalog`、`get_onboarding_status`、`get_profile_summary`、`get_sync_status`、`get_data_quality`。
 - **基础运动画像**（`endurance-athlete-assessment`）：`get_profile_summary`、`list_goals`、`get_sport_baseline`、`get_sport_calibration`、`preview_sport_calibration`、`confirm_sport_calibration`。
 - **目标共创与计划衔接**（`athlete-goal-plan`）：`get_sync_status`、`get_data_quality`、`get_today_report`、`list_goals`、`list_open_planning_drafts`、`propose_goal`、`confirm_goal`、`preview_goal_change`、`confirm_goal_change`、`list_training_plans`、`review_plan`。
-- **训练计划制定与调整**（`training-plan`）：`review_plan`、`get_today_report`、`get_training_load_context`、`get_sport_calibration`、`list_plan_execution`、`list_goals`、`get_training_preferences`、`list_training_memory`、`preview_plan`、`preview_plan_blocks`、`preview_plan_adjustment`、`preview_plan_update`、`confirm_plan`、`list_training_plans`。
+- **训练计划制定与调整**（`training-plan`）：`get_season`、`preview_season`、`confirm_season`、`get_sync_status`、`get_activity_segment_page`、`review_plan`、`get_today_report`、`get_training_load_context`、`get_sport_calibration`、`list_plan_execution`、`list_goals`、`get_training_preferences`、`list_training_memory`、`preview_plan`、`preview_plan_blocks`、`preview_plan_adjustment`、`preview_plan_update`、`confirm_plan`、`list_training_plans`。
 - **单次与昨日训练分析**（`workout-feedback`）：`get_sync_status`、`list_activities`、`get_activity_detail`、`analyze_session`、`get_activity_segment_page`、`get_recent_check_ins`、`get_today_report`、`list_goals`、`compare_plan_actual`、`list_plan_execution`、`preview_plan_execution`、`confirm_plan_execution`、`list_training_plans`。
 - **今日训练与身体复盘**（`athlete-daily-review`）：`get_sync_status`、`get_today_report`、`get_weekly_report`、`list_goals`、`list_training_plans`、`list_activities`、`list_notifications`、`preview_training_decision`。
 - **周训练复盘**（`weekly-review`）：`get_weekly_report`、`get_training_load_context`、`get_sport_calibration`、`list_plan_execution`、`get_recent_check_ins`、`list_training_plans`。

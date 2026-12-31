@@ -1,8 +1,8 @@
 ---
 name: training-plan
-description: Use when 用户明确要求预览或调整耐力训练计划，或已有执行中计划且用户询问下一周安排。当前可确认七天课程，较远周次仅作方向预测。
+description: Use when 用户明确要求预览或调整耐力训练计划，或已有执行中计划且用户询问下一周安排。支持全周期逐日展望、反馈与调整，保留正式七天课表。
 metadata:
-  version: "1.18.0"
+  version: "1.19.0"
   categories:
     - running
     - cycling
@@ -12,6 +12,18 @@ metadata:
 ---
 
 # 周期化训练计划
+
+## 耐力教练全周期日历
+
+适用于持续日常训练、阶段提升、按主赛备赛和多场赛事取舍。先核对同步、主观恢复、已确认偏好和相关目标，读取 `get_season(week=1)`。未建时从近期记录推断项目与训练日，核对关键差异，不要求用户估算周跑量。缺签到保留未知，不把有计划当作许可。
+
+1. 用返回的 `settings` 为底稿。起始日按档案时区，周期为 1–52 周，星期一为 0。模式为 `maintain/build/race`。跑泳优先看距离，骑行看时长，有可靠校准才用配速或功率。解释每周依据和关键课的预期体感。
+2. 赛事写入 `events`，单项运动或 `triathlon`，含 `name/date/sport/role` 和可选的 `distance_km/target_min/prior_min/splits`。角色依次为 `primary/race/check/experience/undecided`，一个周期最多一场主赛。铁三五段用 `swimming/t1/cycling/t2/running` 的分钟数。目标与参考成绩及分项预算分开说明，差距大时保留愿望，不硬提训练强度。日历中的目标独立于已批准的目标记录。
+3. `preview_season(request, week)` 中的 request 必含 `revision` 和 `action`。生成用 `generate` 加 settings。按新证据复盘用 `review`，重排一周用 `replan` 加 week。手动编辑用 `edit` 加 id 和 patch，可改 date、sport、title、detail、distance_m、duration_min、locked 或单独 skip。新增用 `add` 加 patch。手动改课默认锁定，自动减量默认关闭。
+4. 训练后可跳过反馈。填报用 `feedback` 加课程 id，可填 `completed` 组、`effort`（unknown/easy/controlled/hard/max/stopped）、`reason`（time/fatigue/intensity/pain/choice/other）和经核对的 `activity_id`。按同项目及前后一天呈现候选。需要圈段证据时用 `get_activity_segment_page` 读全页，不能把圈数当组数。少练不自动补课，体感选项不换算成 0–10 分。
+5. 每页一周。用相同 request 和不同页码核对涉及的周次，向用户展示差异、锁定项、影响、风险及证据缺口。只有本人明确同意后才能把原 request 和 预览摘要字段 preview_hash 交给 `confirm_season`。调整建议用 `accept/dismiss` 加建议 id，可撤销的调整用 `undo` 加调整 id，均走相同的预览确认。预览失效重新核对，确认结果不明确先回查。
+
+保存日历不会覆盖七天正式课表，也不会下发设备。用户需要批准正式七天计划时按下面的工具路径单独执行。
 
 ## 使用边界
 
@@ -79,7 +91,7 @@ metadata:
 
 ### 5. 生成可执行范围
 
-读取 `references/periodization.md`。本产品当前可确认的是未来七天的逐日草案；`preview_plan_blocks` 仅提供 2–12 周项目重点、阶段和周量上限预测。有连续训练与低风险证据时，未来建立期的上限可以条件性提高，但不是自动安排的课程；每周仍须读取新活动、主观状态和目标后重新预览。多赛事和专项阶段可用于解释取舍，但不得把预测写成已经保存的完整逐日处方。恢复周、赛前周和比赛周的固定比例只是待验证的启发式，须披露并按近期执行反馈复核。
+读取 `references/periodization.md`。正式七天流程可确认未来七天的逐日草案；`preview_plan_blocks` 仅提供 2–12 周项目重点、阶段和周量上限预测。有连续训练与低风险证据时，未来建立期的上限可以条件性提高，但不是自动安排的课程；每周仍须读取新活动、主观状态和目标后重新预览。多赛事和专项阶段可用于解释取舍，但不得把预测写成已经保存的完整逐日处方。恢复周、赛前周和比赛周的固定比例只是待验证的启发式，须披露并按近期执行反馈复核。
 
 ### 6. 预览并确认
 

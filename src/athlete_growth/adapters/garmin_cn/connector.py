@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Protocol, cast
 
+from athlete_growth.domain.activity_matching import recordings
 from athlete_growth.domain.records import CanonicalRecord, JsonValue
 from athlete_growth.ports.data_source import (
     HealthStatus,
@@ -487,7 +488,7 @@ def known_activity_summaries(
     """Skip complete, unchanged activities while backfilling legacy summary-only rows."""
 
     known: dict[str, str] = {}
-    for record in records:
+    for record in (member for row in records for member in recordings(row)):
         if record.kind != "activity" or record.data.get("detail_status") != "complete":
             continue
         expected_laps = record.data.get("lap_count")
@@ -520,7 +521,7 @@ def activity_detail_coverage(
     """Count current Garmin activities by locally available detail level."""
 
     coverage = {"complete": 0, "partial": 0, "summary_only": 0}
-    for record in records:
+    for record in (member for row in records for member in recordings(row)):
         if record.kind != "activity" or not any(
             item.source == source for item in record.evidence
         ):

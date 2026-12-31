@@ -10,6 +10,7 @@ from typing import Any, cast
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from athlete_growth.application.activity_links import resolve_activity_ids
 from athlete_growth.application.calibration import SportCalibrationService
 from athlete_growth.application.plan.adjustments import adjust_upcoming_session
 from athlete_growth.application.plan.blocks import (
@@ -1466,10 +1467,12 @@ class PlanningWorkflow:
         ]
         if confirmed_executions:
             reasons.append("athlete-confirmed session execution feedback is available")
-        linked_activity_ids = {
-            str(item.data["activity_id"])
-            for item in confirmed_executions if item.data.get("activity_id")
-        }
+        linked_activity_ids = set(resolve_activity_ids(
+            self.records, self.athlete_id,
+            (str(item.data["activity_id"]) for item in confirmed_executions
+             if item.data.get("activity_id")),
+            new_evidence,
+        ).values())
         planned_by_day: dict[str, list[dict[str, JsonValue]]] = {}
         sessions_value = record.data.get("sessions")
         for session in sessions_value if isinstance(sessions_value, list) else []:

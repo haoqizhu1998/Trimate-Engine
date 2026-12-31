@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import cast
 from zoneinfo import ZoneInfo
 
+from athlete_growth.application.activity_links import resolve_activity_ids
 from athlete_growth.application.performance import EndurancePerformanceService
 from athlete_growth.domain.records import CanonicalRecord, JsonValue
 from athlete_growth.domain.sports import normalize_sport
@@ -82,6 +83,17 @@ class PlanExecutionService:
             ),
         }
 
+    def _linked_ids(
+        self, activities: list[CanonicalRecord], *, excluding: str | None = None,
+    ) -> set[str]:
+        ids = (
+            str(item.data["activity_id"])
+            for item in self.records.list_current(self.athlete_id)
+            if item.kind.startswith("plan-execution:") and item.kind != excluding
+            and item.data.get("activity_id")
+        )
+        return set(resolve_activity_ids(self.records, self.athlete_id, ids, activities).values())
+
     def _pending_reviews(
         self, plan: CanonicalRecord, entries: list[dict[str, object]]
     ) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
@@ -90,11 +102,8 @@ class PlanExecutionService:
             raise ValueError("confirmed plan has no sessions")
         today = self.now.astimezone(self.timezone).date()
         confirmed_sessions = {str(item.get("session_id")) for item in entries}
-        linked_activity_ids = {
-            str(item.data["activity_id"])
-            for item in self.records.list_current(self.athlete_id)
-            if item.kind.startswith("plan-execution:") and item.data.get("activity_id")
-        }
+        activities = self.records.list_current(self.athlete_id, kind="activity")
+        linked_activity_ids = self._linked_ids(activities)
         sessions_by_day: dict[date, list[dict[str, JsonValue]]] = {}
         for raw in raw_sessions:
             if not isinstance(raw, dict) or not isinstance(raw.get("session_id"), str):
@@ -111,7 +120,7 @@ class PlanExecutionService:
             return [], []
         end = start + timedelta(days=6)
         activities_by_day: dict[date, list[CanonicalRecord]] = {}
-        for activity in self.records.list_current(self.athlete_id, kind="activity"):
+        for activity in activities:
             if activity.record_id in linked_activity_ids:
                 continue
             day = activity.occurred_at.astimezone(self.timezone).date()
@@ -224,11 +233,8 @@ class PlanExecutionService:
         )
         activity_record_id = comparison["activity_id"] if comparison else None
         kind = self._kind(plan_id, session_id)
-        if activity_record_id and any(
-            item.kind.startswith("plan-execution:")
-            and item.kind != kind
-            and item.data.get("activity_id") == activity_record_id
-            for item in self.records.list_current(self.athlete_id)
+        if activity_record_id and activity_record_id in self._linked_ids(
+            self.records.list_current(self.athlete_id, kind="activity"), excluding=kind,
         ):
             raise ValueError("activity is already linked to another planned session")
         current = self.records.list_current(self.athlete_id, kind=kind)

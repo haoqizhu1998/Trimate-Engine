@@ -114,11 +114,11 @@ function route(target, id='', params={},replace=false) {
   $('reload').title='重新读取本机记录';
   document.body.dataset.view=target;
   if(page!=='explore')$('mapHolder').replaceChildren();
-  const parent={trends:'analysis',progress:'calendar'}[page]||page;
+  const parent={trends:'analysis',progress:'calendar',season:'calendar'}[page]||page;
   document.querySelectorAll('[data-page]').forEach(b=>pressed(b,b.dataset.page===page||
     (parent!==page&&parent===b.dataset.page)));
   const group=parent==='analysis'&&!id?[['analysis','训练记录'],['trends','年轮与趋势']]:
-    parent==='calendar'?[['calendar','训练日历'],['progress','恢复与计划']]:
+    parent==='calendar'?[['calendar','训练日历'],['season','耐力教练'],['progress','恢复与计划']]:
     ['devices','profile'].includes(page)?[['profile','档案与偏好'],['devices','设备与同步']]:[];
   const sub=$('tmSub');
   sub.hidden=!group.length;
@@ -144,6 +144,7 @@ function route(target, id='', params={},replace=false) {
   if(target==='calendar')renderCalendar(data,id=>route('analysis',id),{
     day:id,health:day=>route('health',day),openTool
   });
+  if(target==='season')renderSeason({api,state:persisted,isCurrent:()=>current===detailVersion});
   if(target==='progress'){
     $('main').innerHTML='<div class="panel empty">正在读取恢复趋势与课表…</div>';
     api('progress').then(report=>{if(current===detailVersion)renderProgress(report,openTool)})

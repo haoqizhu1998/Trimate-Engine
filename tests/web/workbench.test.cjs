@@ -64,7 +64,7 @@ test('assistant begins with tasks, keeps search and hides direct confirmations',
   const {main,render,calls,click,links}=fixture();
   await render('');
   assert.equal(main.querySelector('form'),undefined);
-  assert.equal(main.all.filter(e=>e.dataset.tool).length,61);
+  assert.equal(main.all.filter(e=>e.dataset.tool).length,63);
   assert.ok(!main.querySelector('.wb-index').open);
   assert.equal(main.all.some(e=>e.dataset.tool?.startsWith('confirm_')),false);
   const search=main.querySelector('.wb-search');
