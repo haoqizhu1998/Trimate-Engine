@@ -9,6 +9,7 @@ from statistics import median
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from athlete_growth.application.analyze.load import recorded_rpe
 from athlete_growth.application.performance.metrics import metric_value
 from athlete_growth.domain.records import CanonicalRecord
 from athlete_growth.domain.safety import RiskLevel, SafetyAssessment
@@ -78,14 +79,16 @@ class Baseline:
         return median(speeds) if len(speeds) >= 2 else None
 
 
-def _observation(record: CanonicalRecord, day: date) -> Observation | None:
+def _observation(
+    record: CanonicalRecord, day: date, ratings: dict[str, float | None]
+) -> Observation | None:
     data = record.data
     duration = metric_value(data, "duration_min")
     if not duration or not 1 <= duration <= 1440 or record.quality_flags:
         return None
     raw = str(data.get("sport")).strip().lower().replace(" ", "_")
     sport = normalize_sport(raw)
-    rpe = metric_value(data, "rpe")
+    rpe = ratings.get(record.record_id, recorded_rpe(record))
     kind = str(data.get("session_type", ""))
     hard_minutes = metric_value(data, "high_intensity_min") or 0
     if (
@@ -196,12 +199,18 @@ def assess(
     history: list[Observation] = []
     skipped = 0
     recorded_today = False
+    # Reuse confirmed ratings for the load window. Explicit gaps override imported values.
+    ratings = {
+        row["record_id"]: row["rpe"]
+        for sport in load.get("sports", [])
+        for row in sport.get("load_evidence", [])
+    }
     for item in activities:
         day = item.occurred_at.astimezone(zone).date()
         if item.kind != "activity" or not 0 <= (today - day).days < 90:
             continue
         recorded_today |= day == today
-        sample = _observation(item, day)
+        sample = _observation(item, day, ratings)
         if sample:
             history.append(sample)
         else:

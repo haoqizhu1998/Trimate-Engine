@@ -242,6 +242,7 @@ class CoachCalendarTests(unittest.TestCase):
         self.assertNotEqual(start["weeks"], accepted["weeks"])
         restored = self.save(accepted, action="undo", id=accepted["changes"][0]["id"])
         self.assertEqual(start["weeks"], restored["weeks"])
+        self.assertTrue(self.request()["changes"][0]["undone"])
 
     def test_partial_feedback_and_cross_day_match_are_not_imputed_or_reused(self):
         start = self.start()
@@ -303,3 +304,42 @@ class CoachCalendarTests(unittest.TestCase):
                 self.app.subject, "season-plan", None, record, expected_projection=old
             )
         self.assertFalse(self.store.list_current(self.app.subject, kind="season-plan"))
+
+    def test_review_keeps_todays_session_until_the_athlete_links_a_record(self):
+        for_review = self.start()
+        row = self.day(for_review)
+        actual = self.add("activity", 0, sport="running", duration_min=15, distance_m=3000)
+        refreshed = self.save(self.request(), action="review")
+        self.assertEqual(self.day(refreshed), row)
+        linked = self.save(
+            refreshed, action="feedback", id=row["id"], completed=1, activity_id=actual
+        )
+        self.assertEqual(linked["feedback"][0]["activity_id"], actual)
+        self.assertEqual(linked["initial"], for_review["initial"])
+
+    def test_only_add_activity_does_not_erase_pain_or_partially_completed_reps(self):
+        start = self.start()
+        row = self.day(start)
+        self.save(start, action="feedback", id=row["id"], reason="pain", completed=1, effort="hard")
+        actual = self.add("activity", 0, sport="running", duration_min=15, distance_m=3000)
+        linked = self.save(self.request(), action="feedback", id=row["id"], activity_id=actual)
+        self.assertEqual(linked["feedback"][0]["reason"], "pain")
+        self.assertEqual(linked["feedback"][0]["completed"], 1)
+        self.assertEqual(linked["feedback"][0]["effort"], "hard")
+        self.assertTrue(linked["blocked"])
+        self.assertTrue(self.request()["blocked"])
+        changed = self.save(linked, action="feedback", id=row["id"], reason="time")
+        self.assertIn("疼痛", changed["message"])
+        self.assertFalse(changed["blocked"])
+        self.assertFalse(self.request()["blocked"])
+
+    def test_volume_edit_retains_no_obsolete_interval_targets(self):
+        saved = self.start()
+        row = self.day(saved)
+        req = dict(id=row["id"], action="edit", patch={"distance_m": 100, "duration_min": 5})
+        self.request({**req, "revision": saved["revision"]}, 400)
+        req["patch"]["detail"] = "仅做热身活动"
+        updated = self.save(saved, **req)
+        after = self.day(updated)
+        for key in ("reps", "quality_min", "calibration", "repeat_m"):
+            self.assertNotIn(key, after)

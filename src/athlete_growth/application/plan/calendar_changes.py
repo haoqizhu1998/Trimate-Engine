@@ -50,7 +50,9 @@ def complete_days(weeks: list[Data]) -> None:
         rows.sort(key=lambda x: (x["date"], x["id"]))
 
 
-def refresh(plan: Data, generated: Data, today: str, index: int | None) -> None:
+def refresh(
+    plan: Data, generated: Data, today: str, index: int | None, *, recorded_today: bool
+) -> None:
     weeks = generated["weeks"]
     if index is not None and (type(index) is not int or index not in range(1, len(weeks) + 1)):
         raise SeasonError("请选择要重排的周")
@@ -59,7 +61,13 @@ def refresh(plan: Data, generated: Data, today: str, index: int | None) -> None:
         s
         for w in plan["weeks"]
         for s in w["sessions"]
-        if s["locked"] or s["id"] in frozen or index and w["index"] != index
+        if (
+            s["locked"]
+            or s["id"] in frozen
+            or (recorded_today and s["date"] == today)
+            or index
+            and w["index"] != index
+        )
     ]
     ids = {s["id"] for s in keep}
     for w in weeks:
@@ -128,6 +136,10 @@ def manual(plan: Data, request: Data, today: str) -> str:
                 new[k] = number(patch[k], cap)
         for k in ("title", "detail"):
             new[k] = text(new[k], 120 if k == "title" else 1500)
+        changed = any(new[k] != old[k] for k in ("duration_min", "distance_m", "sport"))
+        expired = new["date"] > old.get("calibration", {}).get("valid_until", "9999-12-31")
+        if (changed or expired) and new["detail"] == old["detail"] and new["sport"] != "rest":
+            raise SeasonError("项目、训练量或校准有效期已变化，请同步修改课程内容。")
         if new["sport"] == "rest":
             new = {
                 **entry(date.fromisoformat(new["date"]), old["reason"]),
@@ -136,8 +148,6 @@ def manual(plan: Data, request: Data, today: str) -> str:
                 "id": old["id"],
             }
         elif new["sport"] != old["sport"] or new["detail"] != old["detail"]:
-            if new["sport"] != old["sport"] and new["detail"] == old["detail"]:
-                raise SeasonError("切换项目请一并更新课程内容")
             new = {
                 k: new[k]
                 for k in (
@@ -171,6 +181,8 @@ def manual(plan: Data, request: Data, today: str) -> str:
 
 def feedback(plan: Data, req: Data, today: str, actual: list[Data]) -> str:
     row = find(sessions(plan["weeks"]), req["id"])
+    earlier = next((f for f in plan["feedback"] if f["id"] == row["id"]), {})
+    req = {**earlier, **req}
     effort, reason = req.get("effort", "unknown"), req.get("reason", "")
     completed, rid = req.get("completed"), req.get("activity_id")
     if row["date"] > today or row["kind"] == "rest":
@@ -208,6 +220,8 @@ def feedback(plan: Data, req: Data, today: str, actual: list[Data]) -> str:
     plan["feedback"] = sorted([item, *prior], key=lambda f: f["date"], reverse=True)
     invalidate(plan, row["id"])
     plan["suggestions"] = []
+    if earlier.get("reason") == "pain" and reason != "pain":
+        return "本次将更正原有的疼痛反馈。若仍有疼痛，请保留原记录并先核对身体状况。"
     return (
         "已标记疼痛，暂停调整。请先核对身体状况。"
         if reason == "pain"
@@ -294,6 +308,8 @@ def decide(plan: Data, req: Data, today: str) -> str:
     row.clear()
     row.update(item["before" if undo else "after"])
     invalidate(plan, row["id"])
-    if not undo:
+    if undo:
+        item["undone"] = True
+    else:
         plan["changes"].insert(0, {**item, "undoable": True})
     return ("恢复调整前的课程。" if undo else "采纳建议。") + item["description"]

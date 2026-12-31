@@ -211,7 +211,13 @@ def _mutate(
         output = generate()
         if output.get("blocked"):
             raise SeasonError("请先核对当前风险和排课限制。")
-        refresh(plan, output, day, req["week"] if action == "replan" else None)
+        refresh(
+            plan,
+            output,
+            day,
+            req["week"] if action == "replan" else None,
+            recorded_today=any(a["date"] == day for a in actual),
+        )
         if reset:
             return "旧周期已经结束，确认后封存旧版并开始新的周期。"
         return "已按训练记录与赛事顺序重算。保留历史和锁定课，未完成的训练不追补。"
@@ -313,6 +319,7 @@ def season_request(
             for f in plan["feedback"]
         )
 
+    current_safety = safety
     if pain():
         safety = "high"
     perf = EndurancePerformanceService(owner, store, timezone_name=zone.key, now=now)
@@ -369,7 +376,7 @@ def season_request(
             result["preview_hash"] = stamp
     if not check_owner() or store.list_current_ids(owner) != projection:
         raise SeasonConflict("资料刚刚更新，请刷新查看当前版本。")
-    blocked = safety == "high" or pain()
+    blocked = current_safety == "high" or pain()
     result.update(plan)
     result["warnings"] = list(plan["warnings"])
     result["warnings"] += plan_warnings(plan, today)
@@ -377,7 +384,7 @@ def season_request(
         result["warnings"].insert(
             0, "已暂停排课。先核对疼痛或异常信号，保存的安排不能作为训练许可。"
         )
-    elif safety != "low":
+    elif current_safety != "low":
         result["warnings"].insert(0, "今日恢复信息不全或有异常。只作保守安排，不据此增加强度。")
     result.update(
         today=str(today),

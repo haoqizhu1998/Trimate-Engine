@@ -393,6 +393,15 @@ class SeasonTests(unittest.TestCase):
                 self.assertNotIn(row["kind"], KEYS)
                 self.assertLessEqual(row["duration_min"], 10)
 
+    def test_other_effort_scale_must_not_unlock_two_hard_sessions(self) -> None:
+        history = [
+            record(n - 7 * w, "running", 50, rpe=7, rpe_scale="6-20")
+            for w in range(1, 7)
+            for n in range(6)
+        ]
+        result = plan(history, days=list(range(6)), quality_day=1, long_day=6, quality_limit=3)
+        self.assertLessEqual(sum(s["kind"] == "quality" for s in rows(result)[:7]), 1)
+
     def test_two_quality_windows_share_budget_only_after_repeated_exposure(self) -> None:
         history = [
             record(n - 7 * w, "running", 50, rpe=6 if n in {1, 4} else 3)

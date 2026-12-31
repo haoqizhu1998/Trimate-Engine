@@ -306,3 +306,14 @@ test('display the destination of a weekly forecast and flag an old forecast that
   assert.match(p.root.innerHTML,/本机周期日历/);
   assert.match(p.root.innerHTML,/七天正式课表和设备安排保持不变/);
 });
+
+test('an explicitly undone change and a superseded change are distinct', async()=>{
+  const model=plan();
+  model.changes=[{id:'u',description:'曾减量 5 分钟',undone:true,undoable:false},
+    {id:'v',description:'已手动更新',undoable:false}];
+  const p=page(model,()=>model);
+  await p.render();
+  assert.match(p.root.innerHTML,/已撤销[^<]*<\/b>曾减量/);
+  assert.equal(p.root.innerHTML.match(/已撤销/g).length,1);
+  assert.doesNotMatch(p.root.innerHTML,/data-act="undo"/);
+});

@@ -216,7 +216,7 @@
       ${suggestions.map(item=>`<div class="sc-line"><p><b class="warning">待确认　</b>${esc(item.description)}</p>
 
         ${preview?'':'<div class="sc-actions">'+button('dismiss','不采纳',item.id,'link')+(model.blocked?'':button('accept','预览调整',item.id))+'</div>'}</div>`).join('')}
-      ${changes.map(item=>`<div class="sc-line"><p>${esc(item.description)}</p>
+      ${changes.map(item=>`<div class="sc-line"><p>${item.undone?'<b class="muted">已撤销　</b>':''}${esc(item.description)}</p>
         ${item.undoable&&!preview&&!model.blocked?button('undo','预览撤销',item.id):''}</div>`).join('')}
     </section>`;
   }
