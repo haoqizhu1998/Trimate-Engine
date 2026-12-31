@@ -113,7 +113,7 @@ class WebServerTests(unittest.TestCase):
             self.assertEqual(self.request("/api/tracks/version"), {"version": "fixture"})
         with patch.object(self.app.tracks, "snapshot", return_value={"runs": []}):
             self.assertEqual(self.request("/api/tracks"), {"runs": []})
-        self.assertEqual(len(self.request("/api/catalog")), 71)
+        self.assertEqual(len(self.request("/api/catalog")), 74)
         self.remote.assert_not_called()
 
     def test_geography_excludes_old_routes_scripts_and_unknown_fields(self):

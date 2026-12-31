@@ -7,6 +7,7 @@ from statistics import median
 from typing import cast
 from zoneinfo import ZoneInfo
 
+from athlete_growth.application.activity_links import current_activities, efforts
 from athlete_growth.application.analyze.load import comparable_load_window
 from athlete_growth.domain.records import CanonicalRecord
 from athlete_growth.domain.sports import SPORTS as SPORTS
@@ -15,6 +16,8 @@ from athlete_growth.ports.activity_context import ActivityContextReader
 from athlete_growth.ports.repositories import CanonicalRecordRepository, CurrentRecordLookup
 
 from .activity_evidence import ActivityEvidence
+from .endurance import external_volume, independent_load, load_evidence
+from .matched import matched_performance
 from .metrics import metric_value, performance_metrics
 from .segments import segment_page
 from .session_analysis import analyze_session
@@ -88,9 +91,10 @@ class EndurancePerformanceService:
         start = self.now - timedelta(days=days)
         activities = [
             record
-            for record in self.records.list_current(self.athlete_id, kind="activity")
-            if start <= record.occurred_at <= self.now
-            and normalize_sport(record.data.get("sport")) == sport
+            for record in current_activities(
+                self.records, self.athlete_id, start=start, end=self.now,
+            )
+            if normalize_sport(record.data.get("sport")) == sport
         ]
         activities.sort(key=lambda item: item.occurred_at, reverse=True)
         valid = [
@@ -161,12 +165,13 @@ class EndurancePerformanceService:
         acute_day = end_day - timedelta(days=6)
         start = datetime.combine(start_day, time.min, tzinfo=self.timezone).astimezone(UTC)
         acute_start = datetime.combine(acute_day, time.min, tzinfo=self.timezone).astimezone(UTC)
-        activities = [
-            record
-            for record in self.records.list_current(self.athlete_id, kind="activity")
-            if start <= record.occurred_at <= min(as_of, self.now)
-        ]
+        cutoff = min(as_of, self.now.astimezone(UTC))
+        activities = current_activities(self.records, self.athlete_id, start=start, end=cutoff)
         selected_sports = (sport,) if sport is not None else SPORTS
+        activities = [
+            row for row in activities if normalize_sport(row.data.get("sport")) in selected_sports
+        ]
+        ratings = efforts(self.records, self.athlete_id, activities, cutoff)
         rows = []
         for selected in selected_sports:
             history = [
@@ -177,29 +182,44 @@ class EndurancePerformanceService:
             if not history and sport is None:
                 continue
             recent = [record for record in history if record.occurred_at >= acute_start]
-            load = comparable_load_window(history, as_of=as_of, acute_start=acute_start)
+            load = comparable_load_window(
+                history, as_of=cutoff, acute_start=acute_start, zone=self.timezone, ratings=ratings,
+            )
+            gaps = list(load.gaps)
+            volume = external_volume(history, end_day, self.timezone)
+            duration = volume["duration_min"]
+            distance = volume["distance_m"]
+            if duration["covered_7d"] < len(recent) or distance["covered_7d"] < len(recent):
+                gaps.append("some activities lack quality-checked duration or distance")
+            sources = {ref.source for row in history for ref in row.evidence}
+            if len(sources) > 1:
+                gaps.append("multiple recording sources; check device changes and missing sync")
+            if end_day == today:
+                gaps.append("current day may be incomplete")
             rows.append(
                 {
                     "sport": selected,
                     "sessions_7d": len(recent),
-                    "minutes_7d": round(
-                        sum(metric_value(r.data, "duration_min") or 0 for r in recent), 2
-                    ),
-                    "distance_m_7d": round(
-                        sum(metric_value(r.data, "distance_m") or 0 for r in recent), 2
-                    ),
+                    "minutes_7d": duration["known_7d"] or 0,
+                    "distance_m_7d": distance["known_7d"] or 0,
                     "sessions_28d": len(history),
                     "load_method": load.method,
                     "load_7d": load.acute,
+                    "load_7d_complete": bool(recent) and load.acute_count == len(recent),
+                    "load_7d_sessions": load.acute_count,
+                    "independent_load": independent_load(history, ratings, end_day, self.timezone),
+                    "external_volume": volume,
+                    "load_evidence": load_evidence(history, ratings, self.timezone),
                     "load_28d_weekly_average": load.chronic_weekly,
                     "load_ratio": load.ratio,
                     "comparable_load_sessions": load.comparable_count,
-                    "data_gaps": list(load.gaps),
+                    "data_gaps": gaps,
                 }
             )
         return {
             "window": {"start": start_day.isoformat(), "end": end_day.isoformat()},
             "sports": rows,
+            "independent_load": independent_load(activities, ratings, end_day, self.timezone),
             "interpretation": (
                 "Separate sports and score methods; a load ratio is descriptive context "
                 "only and never an injury prediction or clearance to add training."
@@ -217,13 +237,15 @@ class EndurancePerformanceService:
         if end_day > today:
             raise ValueError("progress end date is in the future")
         start_day = end_day - timedelta(days=41)
-        activities = [
-            record
-            for record in self.records.list_current(self.athlete_id, kind="activity")
-            if start_day <= record.occurred_at.astimezone(self.timezone).date() <= end_day
-            and record.occurred_at <= self.now
-        ]
+        cutoff = min(self.now.astimezone(UTC),
+                     datetime.combine(end_day, time.max, tzinfo=self.timezone).astimezone(UTC))
+        start = datetime.combine(start_day, time.min, tzinfo=self.timezone)
+        activities = current_activities(self.records, self.athlete_id, start=start, end=cutoff)
         selected_sports = (sport,) if sport is not None else SPORTS
+        activities = [
+            row for row in activities if normalize_sport(row.data.get("sport")) in selected_sports
+        ]
+        ratings = efforts(self.records, self.athlete_id, activities, cutoff)
         rows: list[dict[str, object]] = []
         for selected in selected_sports:
             history = [
@@ -246,12 +268,12 @@ class EndurancePerformanceService:
                 duration_values = [
                     value
                     for record in usable
-                    if (value := metric_value(record.data, "duration_min")) is not None
+                    if (value := metric_value(record.data, "duration_min"))
                 ]
                 distance_values = [
                     value
                     for record in usable
-                    if (value := metric_value(record.data, "distance_m")) is not None
+                    if (value := metric_value(record.data, "distance_m"))
                 ]
                 weeks.append(
                     {
@@ -259,6 +281,7 @@ class EndurancePerformanceService:
                         "end": week_end.isoformat(),
                         "sessions": len(observed),
                         "quality_checked_sessions": len(usable),
+                        "sources": sorted({ref.source for row in observed for ref in row.evidence}),
                         "duration_min": round(sum(duration_values), 2),
                         "duration_coverage": len(duration_values),
                         "distance_m": round(sum(distance_values), 2),
@@ -274,7 +297,10 @@ class EndurancePerformanceService:
             if not complete:
                 gaps.append("some sessions lack usable duration or have quality flags")
             if any(week["sessions"] == 0 for week in weeks):
+                complete = False
                 gaps.append("empty weeks may mean rest or incomplete sync; verify source coverage")
+            if len({ref.source for row in history for ref in row.evidence}) > 1:
+                gaps.append("multiple recording sources; verify any gaps during device switches")
             if end_day == today:
                 gaps.append("current day may be incomplete")
             if selected == "triathlon":
@@ -287,6 +313,9 @@ class EndurancePerformanceService:
                     "last_21d_duration_min": round(last, 2),
                     "duration_change_percent": (
                         round((last - first) / first * 100, 1) if first > 0 and complete else None
+                    ),
+                    "matched_performance": matched_performance(
+                        history, selected, ratings, end_day, self.timezone,
                     ),
                     "fitness_trend": "not_determined",
                     "data_gaps": gaps,

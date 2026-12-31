@@ -8,6 +8,7 @@ const sections = {
  },
  '目标与计划':{
    list_goals:'我的目标',propose_goal:'制定目标',preview_goal_change:'修改或删除目标',list_training_plans:'训练计划',
+   get_season:'读取耐力周期',preview_season:'预览耐力周期',
    preview_plan:'七天排课',preview_plan_blocks:'多周重点安排',review_plan:'复核计划',preview_plan_adjustment:'调整单节课',
    preview_plan_update:'更新整周计划',list_open_planning_drafts:'待确认草案',list_plan_execution:'课表执行情况',
    compare_plan_actual:'计划与实际对照',preview_plan_execution:'核对课次完成情况'
@@ -42,6 +43,7 @@ const sections = {
  }
 };
 const confirmations={
+  confirm_season:'确认耐力周期',
   confirm_check_in:'保存签到',confirm_plan_execution:'保存执行结果',confirm_sport_calibration:'保存阈值',
   confirm_goal:'保存目标',confirm_goal_change:'确认目标变更',confirm_plan:'批准课表',
   confirm_training_preferences:'保存训练偏好',confirm_training_memory:'保存笔记',

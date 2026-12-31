@@ -9,6 +9,7 @@ from typing import cast
 from athlete_growth.domain.records import CanonicalRecord, JsonValue
 from athlete_growth.domain.sports import normalize_sport
 
+from .endurance import device_loads
 from .metrics import metric_value, safe_activity_metrics, temperature
 from .segments import raw_lap_count, segment_metrics
 
@@ -166,6 +167,7 @@ class ActivityEvidence:
             },
             "quality_flags": list(record.quality_flags),
             "source_count": len(record.evidence),
+            "device_loads": device_loads(record),
             "data_gaps": gaps,
         }
 

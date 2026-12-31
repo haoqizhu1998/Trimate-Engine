@@ -11,6 +11,7 @@ from pathlib import Path
 from time import sleep
 from zoneinfo import ZoneInfo
 
+from athlete_growth.domain.activity_matching import project_activities, recordings
 from athlete_growth.domain.identifiers import require_strict_child
 from athlete_growth.domain.records import CanonicalRecord, EvidenceRef, JsonValue
 from athlete_growth.ports.data_source import (
@@ -56,14 +57,14 @@ class IngestionService[Tx]:
         affected_dates: set[date] = set()
         staged_raw_files: list[tuple[Path, Path]] = []
         current_by_source: dict[tuple[str, str, str], list[CanonicalRecord]] = {}
-        for current in self.store.list_current(
-            self.athlete_id,
-            connection=connection,
-        ):
-            for evidence in current.evidence:
-                current_by_source.setdefault(
-                    (evidence.source, current.kind, evidence.source_id), []
-                ).append(current)
+        new_activities: set[tuple[str, str, str]] = set()
+        for session in self.store.list_current(self.athlete_id, connection=connection):
+            # Match revisions against their own source, even for dual recordings.
+            for current in recordings(session):
+                for evidence in current.evidence:
+                    current_by_source.setdefault(
+                        (evidence.source, current.kind, evidence.source_id), []
+                    ).append(current)
         for raw in batch.records:
             sources.add(raw.source)
             for artifact in raw.artifacts:
@@ -126,16 +127,6 @@ class IngestionService[Tx]:
                 quality_flags=flags,
             )
             source_key = (raw.source, raw.kind, raw.source_id)
-            if raw.kind == "activity" and source_key not in current_by_source and any(
-                self._same_activity_from_other_source(record, candidate, raw.source)
-                for versions in current_by_source.values()
-                for record in versions
-                if record.kind == "activity"
-            ):
-                # Keep the immutable source payload in Raw Vault, but do not
-                # count the same workout twice in load and progress reports.
-                duplicates += 1
-                continue
             retired_records = self._retire_legacy_daily_duplicates(
                 raw,
                 canonical_payload,
@@ -185,10 +176,32 @@ class IngestionService[Tx]:
             elif self.store.save(candidate, connection=connection):
                 current_by_source[source_key] = [candidate]
                 inserted += 1
+                if raw.kind == "activity":
+                    new_activities.add(source_key)
                 changed_record_ids.add(candidate.record_id)
                 affected_dates.add(self._affected_date(candidate))
             else:
                 duplicates += 1
+        if new_activities:
+            # Preserve every device score. Count only new physical sessions as
+            # insertions and report additional source rows as duplicate inputs.
+            current_activities = [
+                row for key, versions in current_by_source.items() if key[1] == "activity"
+                for row in versions
+            ]
+            for session in project_activities(current_activities):
+                members = recordings(session)
+                if len(members) == 1:
+                    continue
+                additions = sum(
+                    (ref.source, "activity", ref.source_id) in new_activities
+                    for ref in session.evidence
+                )
+                folded = additions - int(additions == len(members))
+                inserted -= folded
+                duplicates += folded
+                if folded:
+                    affected_dates.add(self._affected_date(session))
         if batch.next_cursor is not None:
             for source in sources:
                 self.store.set_cursor(
@@ -302,31 +315,6 @@ class IngestionService[Tx]:
                 self.store.retire(record.record_id, connection=connection)
                 retired.append(record)
         return tuple(retired)
-
-    @staticmethod
-    def _same_activity_from_other_source(
-        existing: CanonicalRecord, candidate: CanonicalRecord, source: str
-    ) -> bool:
-        shared_activity_sources = {
-            "garmin-cn", "garmin-global", "coros", "suunto", "apple-health",
-            "zepp", "huawei-health",
-        }
-        if source not in shared_activity_sources or not any(
-            item.source in shared_activity_sources and item.source != source
-            for item in existing.evidence
-        ):
-            return False
-        if abs((existing.occurred_at - candidate.occurred_at).total_seconds()) > 2:
-            return False
-        for key, tolerance in (("duration_min", 1 / 60), ("distance_m", 1.0)):
-            left, right = existing.data.get(key), candidate.data.get(key)
-            if (
-                isinstance(left, bool) or not isinstance(left, (int, float))
-                or isinstance(right, bool) or not isinstance(right, (int, float))
-                or abs(left - right) > tolerance
-            ):
-                return False
-        return True
 
     @staticmethod
     def _equivalent(existing: CanonicalRecord, candidate: CanonicalRecord) -> bool:

@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import TextIO, TypedDict, cast
 
 from athlete_growth import __version__
+from athlete_growth.application.plan.calendar import SeasonConflict
+from athlete_growth.application.plan.calendar_inputs import SeasonError
 from athlete_growth.interfaces.host import capabilities as host_capabilities
 from athlete_growth.interfaces.host import planning as planning_tools
 from athlete_growth.interfaces.host import tools as host_tools
@@ -104,6 +106,19 @@ def _call_planning_tool(
     _, allowed, required = _PLANNING_TOOLS[name]
     if set(arguments) - set(allowed) or set(required) - set(arguments):
         raise ValueError("unsupported or missing tool argument")
+    if name in {"get_season", "preview_season", "confirm_season"}:
+        request = None
+        if name != "get_season":
+            raw = arguments["request"]
+            if not isinstance(raw, dict) or "confirm_hash" in raw:
+                raise ValueError("invalid season request")
+            request = dict(raw)
+            if name == "confirm_season":
+                request["confirm_hash"] = _required_string(arguments, "preview_hash")
+        week = _required_int(arguments, "week") if "week" in arguments else 1
+        if not 1 <= week <= 52:
+            raise ValueError("season week out of range")
+        return planning_tools.season_page(data_home, request, week)
     if name == "list_open_planning_drafts":
         return planning_tools.list_open_drafts(data_home)
     if name == "propose_goal":
@@ -405,6 +420,8 @@ def _error(request_id: object, code: int, message: str) -> dict[str, object]:
 def _safe_planning_error(exc: Exception) -> str | None:
     """Expose only static product messages, never filesystem or connector details."""
 
+    if isinstance(exc, (SeasonConflict, SeasonError)):
+        return str(exc)
     safe_messages = {
         "draft revision changed; review the latest draft",
         "goal draft is incomplete; review missing fields",

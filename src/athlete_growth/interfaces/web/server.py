@@ -13,6 +13,9 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from athlete_growth.adapters.ai.deepseek import DeepSeekError
+from athlete_growth.application.plan.calendar import SeasonConflict
+from athlete_growth.application.plan.calendar_inputs import SeasonError
+from athlete_growth.interfaces.host.planning import season
 from athlete_growth.interfaces.web import geography, personal, progress, records, wellness
 from athlete_growth.interfaces.web.api import Problem, WebApp
 from athlete_growth.interfaces.web.onboarding import Welcome, open_app
@@ -25,7 +28,7 @@ ASSETS = {
     "/theme.css": ("theme.css", "text/css"),
 }
 for module in ("explorer", "progress", "calendar", "fields", "workbench", "studio", "history",
-               "journey"):
+               "journey", "season"):
     ASSETS[f"/{module}.js"] = (f"{module}.js", "text/javascript")
     ASSETS[f"/{module}.css"] = (f"{module}.css", "text/css")
 MAX_BODY = 65536
@@ -103,6 +106,10 @@ class Handler(BaseHTTPRequestHandler):
             raise Problem("请先创建本机档案。", 409)
         if self.path == "/api/status":
             return self._reply(200, app.status())
+        if self.path == "/api/season":
+            result = season(app.home, subject=app.subject)
+            app.check_profile()
+            return self._reply(200, result)
         if self.path == "/api/revision":
             revision = records.revision(app.home)
             app.check_profile()
@@ -171,6 +178,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._reply(200, {"created": True})
         if isinstance(app, Welcome):
             raise Problem("请先创建本机档案。", 409)
+        if self.path == "/api/season":
+            result = season(app.home, body, subject=app.subject)
+            app.check_profile()
+            return self._reply(200, result)
         operations = {
             "/api/workbench": app.workbench.run,
             "/api/key": app.configure,
@@ -191,7 +202,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._get()
         except Problem as err:
             self._reply(err.status, {"error": str(err)})
-        except WorkbenchError as err:
+        except SeasonConflict as err:
+            self._reply(409, {"error": str(err)})
+        except (SeasonError, WorkbenchError) as err:
             self._reply(400, {"error": str(err)})
         except DeepSeekError as err:
             self._reply(502, {"error": str(err)})

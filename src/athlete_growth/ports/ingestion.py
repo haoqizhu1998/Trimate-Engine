@@ -28,7 +28,9 @@ class IngestionResult:
 
     @property
     def has_changes(self) -> bool:
-        return self.inserted > 0 or self.updated > 0 or self.retired > 0
+        # A newly received duplicate may add a previously unseen device score.
+        return (self.inserted > 0 or self.updated > 0 or self.retired > 0
+                or bool(self.changed_record_ids))
 
 
 class IngestionStore[Tx](Protocol):

@@ -54,6 +54,8 @@ class CanonicalRecordRepository(Protocol):
         kind: str,
         expected_record_id: str | None,
         replacement: CanonicalRecord,
+        *,
+        expected_projection: tuple[str, ...] | None = None,
     ) -> CanonicalRecord: ...
 
     def list_by_ids(

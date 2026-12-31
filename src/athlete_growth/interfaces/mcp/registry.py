@@ -199,6 +199,40 @@ _PLANNING_TOOLS["preview_plan_update"][1]["requested_sessions"] = (
     _PLANNING_TOOLS["preview_plan"][1]["requested_sessions"]
 )
 
+_PAGE = {"type": "integer", "minimum": 1, "maximum": 52}
+_SEASON_REQUEST = {
+    "type": "object",
+    "required": ["revision", "action"],
+    "properties": {
+        "revision": {"type": "string"},
+        "action": {"type": "string", "enum": [
+            "generate", "replan", "review", "edit", "add", "feedback", "accept", "dismiss", "undo",
+        ]},
+        "settings": {"type": "object", "description": "Updated get_season.settings"},
+        "patch": {"type": "object"},
+        "id": {"type": "string"}, "week": _PAGE,
+        "completed": {"type": "integer"}, "effort": {"type": "string"},
+        "reason": {"type": "string"}, "activity_id": {"type": "string"},
+    },
+    "additionalProperties": False,
+}
+_PLANNING_TOOLS["get_season"] = (
+    "Read weekly pages of the athlete's season, evidence, event budgets and revision. "
+    "Future sessions are forecasts. No sync or write.",
+    {"week": _PAGE}, (),
+)
+_PLANNING_TOOLS["preview_season"] = (
+    "Preview a season action using the current revision. Pass the same request with week "
+    "to inspect other pages. No write. Show changes and warnings before asking for approval.",
+    {"request": _SEASON_REQUEST, "week": _PAGE}, ("request",),
+)
+_PLANNING_TOOLS["confirm_season"] = (
+    "Save exactly the approved season request and preview_hash after explicit consent. "
+    "Never overwrites an approved seven-day plan.",
+    {"request": _SEASON_REQUEST, "preview_hash": {"type": "string"}, "week": _PAGE},
+    ("request", "preview_hash"),
+)
+
 _PLANNING_TOOLS["preview_plan_blocks"] = (
     "Preview a configurable multiweek sport-focus rotation. Only the first seven days "
     "become a confirmable plan draft; later weeks are structural forecasts.",
@@ -916,7 +950,9 @@ def tool_catalog() -> list[dict[str, object]]:
         {"name": name, "description": description,
          "inputSchema": {"type": "object", "properties": properties,
                          "required": list(required), "additionalProperties": False},
-         "annotations": {"readOnlyHint": name in {"list_open_planning_drafts", "review_plan"},
+         "annotations": {"readOnlyHint": name in {
+             "list_open_planning_drafts", "review_plan", "get_season", "preview_season",
+         },
                          "destructiveHint": False}}
         for name, (description, properties, required) in _PLANNING_TOOLS.items()
     ]

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
 from athlete_growth.adapters.storage import (
     ProfileRegistry,
@@ -13,6 +14,7 @@ from athlete_growth.adapters.storage import (
     VaultLayout,
 )
 from athlete_growth.adapters.stored_fit_context import StoredFitContextReader
+from athlete_growth.application.plan.calendar import SeasonConflict, season_request
 from athlete_growth.application.plan.workflow import PlanningWorkflow
 from athlete_growth.domain.training import TrainingConstraints
 
@@ -237,3 +239,38 @@ def preview_plan_blocks(
 
 def confirm_plan(data_home: str | Path, preview_id: str, revision: int) -> dict[str, object]:
     return _workflow(data_home).confirm_plan(preview_id, revision)
+
+
+def season(
+    data_home: str | Path, request: dict[str, Any] | None = None, *, subject: str | None = None,
+) -> dict[str, Any]:
+    flow = _workflow(data_home)
+    owner = flow.athlete_id
+    registry = ProfileRegistry(Path(data_home).expanduser().resolve() / "config.toml")
+    if subject is not None and owner != subject:
+        raise SeasonConflict("档案已切换，请重新打开")
+    return season_request(
+        owner, flow.records, flow.timezone, request,
+        check_owner=lambda: registry.default_profile_id() == owner,
+    )
+
+
+def season_page(
+    data_home: Path, request: dict[str, Any] | None, week: int,
+) -> dict[str, Any]:
+    data = season(data_home,request)
+    data["week_count"] = len(data["weeks"])
+    data["week"] = week
+    data["weeks"] = data["weeks"][week-1:week]
+    if data["weeks"]:
+        start = date.fromisoformat(data["weeks"][0]["start"])
+    else:
+        start = date.fromisoformat(data["today"])
+    first, last = str(start - timedelta(days=1)), str(start + timedelta(days=7))
+    ids = {s["id"] for w in data["weeks"] for s in w["sessions"]}
+    data["initial"] = [{**w,"sessions":[s for s in w["sessions"] if s["id"] in ids]}
+                       for w in data["initial"] if any(s["id"] in ids for s in w["sessions"])]
+    data["feedback"] = [f for f in data["feedback"] if f["id"] in ids]
+    data["activities"] = [a for a in data["activities"] if first <= a["date"] <= last]
+    data["changes"] = [c for c in data["changes"] if c["before"]["id"] in ids]
+    return data

@@ -41,7 +41,7 @@ class WebWorkbenchTests(unittest.TestCase):
 
     def test_catalog_is_exact_and_unknown_or_extra_fields_are_rejected(self):
         self.assertEqual(self.work.catalog(), server.tool_catalog())
-        self.assertEqual(len(self.work.catalog()), 71)
+        self.assertEqual(len(self.work.catalog()), 74)
         for body in (
             {"name": "not-a-tool"}, {"name": "get_sync_status", "arguments": {"home": "x"}},
             {"name": "propose_goal", "arguments": {}, "consent": True},

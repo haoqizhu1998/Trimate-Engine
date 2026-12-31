@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
+from athlete_growth.domain.activity_matching import recordings
 from athlete_growth.domain.records import CanonicalRecord
 
 
@@ -18,79 +20,92 @@ class LoadWindow:
     comparable_count: int
     total_count: int
     gaps: tuple[str, ...]
+    acute_count: int = 0
 
 
 def _number(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    number = float(value)
-    return number if math.isfinite(number) and number >= 0 else None
+    return float(value) if 0 <= value < math.inf else None
 
 
-def _sample(record: CanonicalRecord) -> tuple[str, float] | None:
-    load = _number(record.data.get("training_load"))
-    if load is not None:
-        source = record.evidence[0].source if record.evidence else "unattributed"
-        return (f"{source}:training_load", load)
-    duration = _number(record.data.get("duration_min"))
+def declared_rpe(record: CanonicalRecord) -> float | None:
+    """Accept only a declared numeric 0–10 rating, never a qualitative effort label."""
+    if record.quality_flags or record.data.get("rpe_scale") not in (None, "0-10", "CR10", 10):
+        return None
     rpe = _number(record.data.get("rpe"))
-    if duration is not None and duration > 0 and rpe is not None and rpe <= 10:
-        return ("session_rpe", duration * rpe)
-    return None
+    return rpe if rpe is not None and rpe <= 10 else None
+
+
+def recorded_rpe(record: CanonicalRecord) -> float | None:
+    values = {
+        rating for row in recordings(record) if (rating := declared_rpe(row)) is not None
+    }
+    return next(iter(values)) if len(values) == 1 else None
+
+
+def _scores(record: CanonicalRecord, ratings: dict[str, float] | None) -> dict[str, float]:
+    """A dual recording may support either device series, but counts once in each."""
+    result = {}
+    for row in recordings(record):
+        load = _number(row.data.get("training_load"))
+        if load is not None and not row.quality_flags:
+            source = row.evidence[0].source if row.evidence else "unattributed"
+            result[f"{source}:training_load"] = load
+    if not result and not record.quality_flags:
+        duration = _number(record.data.get("duration_min"))
+        rpe = ratings.get(record.record_id) if ratings is not None else recorded_rpe(record)
+        if duration and rpe is not None:
+            result["session_rpe"] = duration * rpe
+    return result
 
 
 def comparable_load_window(
-    activities: list[CanonicalRecord], *, as_of: datetime, acute_start: datetime
+    activities: list[CanonicalRecord], *, as_of: datetime, acute_start: datetime,
+    zone: ZoneInfo | None = None, ratings: dict[str, float] | None = None,
 ) -> LoadWindow:
-    """Select the latest score family and require prior-week coverage for a ratio.
-
-    A ratio is descriptive context only. It is never an injury-risk score.
-    """
-
+    """Use the latest score family. Require all three previous weeks before a ratio."""
+    current = [row for row in activities if row.occurred_at <= as_of]
     samples = [
-        (record, sample[0], sample[1])
-        for record in activities
-        if record.occurred_at <= as_of and (sample := _sample(record)) is not None
+        (row, scores) for row in current if (scores := _scores(row, ratings))
     ]
     if not samples:
         return LoadWindow(
-            None, None, None, None, 0, len(activities),
+            None, None, None, None, 0, len(current),
             ("comparable training-load scores unavailable",),
         )
-    method = max(samples, key=lambda item: item[0].occurred_at)[1]
-    comparable = [item for item in samples if item[1] == method]
-    acute = sum(value for record, _, value in comparable if record.occurred_at >= acute_start)
-    prior_weeks = {
-        index
-        for record, _, _ in comparable
-        for index in range(1, 4)
-        if as_of - timedelta(days=7 * (index + 1)) < record.occurred_at
-        <= as_of - timedelta(days=7 * index)
-    }
-    complete_method_coverage = len(comparable) == len(activities)
-    baseline_ready = (
-        len(prior_weeks) == 3
-        and complete_method_coverage
-        and not method.startswith("unattributed:")
-    )
-    chronic = (
-        sum(value for record, _, value in comparable if record.occurred_at < acute_start) / 3
-        if baseline_ready else None
-    )
-    ratio = acute / chronic if chronic is not None and chronic > 0 else None
+    latest = max(samples, key=lambda item: (item[0].occurred_at, item[0].record_id))
+    method = next(iter(latest[1]))
+    comparable = [
+        (row.occurred_at, scores[method]) for row, scores in samples if method in scores
+    ]
+    recent = [value for stamp, value in comparable if stamp >= acute_start]
+    # Subtract calendar weeks in the profile zone before comparing absolute instants.
+    local = acute_start.astimezone(zone) if zone else acute_start
+    edges = [(local - timedelta(days=7 * i)).astimezone(UTC) for i in range(4)]
+    prior = [
+        [value for stamp, value in comparable if edges[i + 1] <= stamp < edges[i]]
+        for i in range(3)
+    ]
+    complete = len(comparable) == len(current)
+    attributed = not method.startswith("unattributed:")
+    baseline_ready = complete and attributed and all(prior)
+    chronic = sum(sum(week) for week in prior) / 3 if baseline_ready else None
+    acute = sum(recent) if recent else None
+    ratio = acute / chronic if chronic and acute is not None else None
     gaps = []
-    if not complete_method_coverage:
+    if not complete:
         gaps.append("activity load scores use different or missing methods")
     if not baseline_ready:
         gaps.append("three prior weeks of attributed, same-method load are required for a ratio")
-    if method.startswith("unattributed:"):
+    if not attributed:
         gaps.append("device-load source is unattributed")
+    if not recent:
+        gaps.append("no current-week scores for the selected method")
     return LoadWindow(
         method,
-        round(acute, 2),
+        round(acute, 2) if acute is not None else None,
         round(chronic, 2) if chronic is not None else None,
         round(ratio, 3) if ratio is not None else None,
-        len(comparable),
-        len(activities),
-        tuple(gaps),
+        len(comparable), len(current), tuple(gaps), len(recent),
     )

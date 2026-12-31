@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-CAPABILITY_VERSION = "1.27"
+CAPABILITY_VERSION = "1.28"
 
 CAPABILITIES: tuple[dict[str, object], ...] = (
     {
@@ -188,6 +188,9 @@ CAPABILITIES: tuple[dict[str, object], ...] = (
             "confirm_goal_change",
             "preview_plan",
             "preview_plan_blocks",
+            "get_season",
+            "preview_season",
+            "confirm_season",
             "preview_plan_adjustment",
             "confirm_plan",
             "review_plan",
